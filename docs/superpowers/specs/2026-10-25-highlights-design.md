@@ -1,6 +1,6 @@
 # Highlights: keep the sentences of an answer you want to read again
 
-Status: designed, not implemented.
+Status: implemented (plan docs/superpowers/plans/2026-10-25-highlights.md).
 Date: 2026-10-25.
 
 ## Goal
