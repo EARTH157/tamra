@@ -1149,7 +1149,7 @@ export default function HighlightList({ highlights, onOpen, onDelete }: Props) {
 }
 ```
 
-`--row-hover`, `--text` and `--muted` are the tokens the chat rows use.\|^  --text\|^  --muted" ui/src/styles.css`); use the names the chat rows use if one differs.
+`--row-hover`, `--text` and `--muted` are the tokens the chat rows use.
 
 - [ ] **Step 6: Run the tests**
 
