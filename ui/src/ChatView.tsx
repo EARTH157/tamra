@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import AnswerText, { type Highlight } from "./AnswerText";
 import { api, attribute, streamAnswer } from "./api";
 import { attributionErrorText, errorText, projectErrorText } from "./apiErrors";
-import CheckSourceButton from "./CheckSourceButton";
+import SelectionActions from "./SelectionActions";
 import { splitCitations } from "./citations";
 import Composer from "./Composer";
 import { type ContextUse, contextUse, savedContextUse } from "./ContextMeter";
@@ -68,6 +68,8 @@ type Opened = { owner: number | "pending"; source: Source };
 type Props = {
   chatId: number | null;
   collectionName?: string;
+  /** Save part of a saved answer as a highlight; offsets in code points. Left out: no Save. */
+  onSaveHighlight?: (messageId: number, start: number, end: number) => void;
   /** Create the chat for its first question; `general` for a Chat-mode one (no home project). */
   createChat: (general: boolean) => Promise<number>;
   onBusyChange: (busy: boolean) => void;
@@ -130,6 +132,7 @@ export default function ChatView({
   chat,
   defaultProjectId = null,
   onChatChanged,
+  onSaveHighlight,
 }: Props) {
   const t = useT();
   const { settings, update } = useSettings();
@@ -577,6 +580,15 @@ export default function ChatView({
                 highlight={highlightFor(message.id)}
                 onOpen={(source) => openSource(message.id, source)}
                 onCheck={(selected, n) => startCheck(message.id, selected, n)}
+                onSave={
+                  onSaveHighlight &&
+                  ((selected) =>
+                    onSaveHighlight(
+                      message.id,
+                      utf16ToCp(message.content, selected.start),
+                      utf16ToCp(message.content, selected.end),
+                    ))
+                }
                 onAskAnyway={message === lastAnswer ? askAgain : undefined}
               />
             ),
@@ -831,6 +843,8 @@ type AnswerProps = {
   onOpen: (source: Source) => void;
   /** Check a part of the saved answer: a selection, or the sentence of a clicked chip (with `n`). */
   onCheck?: (selected: Selected, n: number | null) => void;
+  /** Save a selection of the saved answer as a highlight. */
+  onSave?: (selected: Selected) => void;
   /** Shown on a not-found reply: ask its question again in chat mode. */
   onAskAnyway?: () => void;
 };
@@ -854,6 +868,7 @@ function Answer({
   highlight = null,
   onOpen,
   onCheck,
+  onSave,
   onAskAnyway,
 }: AnswerProps) {
   const t = useT();
@@ -928,8 +943,13 @@ function Answer({
           onCheck({ text: text.slice(start, end), start, end }, n);
         }}
       />
-      {messageId !== undefined && onCheck && !general && (
-        <CheckSourceButton rootRef={textRoot} content={text} onCheck={(selected) => onCheck(selected, null)} />
+      {messageId !== undefined && (onSave || (onCheck && !general)) && (
+        <SelectionActions
+          rootRef={textRoot}
+          content={text}
+          onCheck={onCheck && !general ? (selected) => onCheck(selected, null) : undefined}
+          onSave={onSave}
+        />
       )}
       {sources.length > 0 && (
         <ul className="source-cards">

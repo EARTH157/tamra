@@ -221,12 +221,12 @@ describe("checking a source from an answer", () => {
     const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32);
     try {
       await selectIn(first, 0, 5);
-      expect(checkButton()?.style.left).toBe(`${window.innerWidth - 150 - 8}px`);
-      expect(checkButton()?.style.top).toBe("126px");
+      expect(checkButton()?.parentElement?.style.left).toBe(`${window.innerWidth - 150 - 8}px`);
+      expect(checkButton()?.parentElement?.style.top).toBe("126px");
       rect = { right: 40, top: window.innerHeight - 30, bottom: window.innerHeight - 10 };
       await selectIn(first, 0, 9);
-      expect(checkButton()?.style.left).toBe("40px");
-      expect(checkButton()?.style.top).toBe(`${window.innerHeight - 30 - 6 - 32}px`);
+      expect(checkButton()?.parentElement?.style.left).toBe("40px");
+      expect(checkButton()?.parentElement?.style.top).toBe(`${window.innerHeight - 30 - 6 - 32}px`);
     } finally {
       width.mockRestore();
       height.mockRestore();
@@ -456,5 +456,44 @@ describe("opening the document viewer from the source panel", () => {
     await press(document.body, "Escape");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(view.container.querySelector(".source-panel")).not.toBeNull();
+  });
+});
+
+const saveButton = () => buttonByText(view!.container, "Save");
+
+describe("saving a highlight from an answer", () => {
+  async function openWith(text: string, found: Source[], onSaveHighlight = vi.fn()) {
+    calls = mockFetch({
+      "GET /api/chats/5": () =>
+        json({ ...chat, messages: [message(1, "user", "Leave?"), message(2, "assistant", text, found)] }),
+    });
+    view = await mount(<ChatView {...base} chatId={5} onSaveHighlight={onSaveHighlight} />);
+    return onSaveHighlight;
+  }
+
+  it("offers Save beside Check source and sends code-point offsets", async () => {
+    const onSaveHighlight = await openWith("\u{1F600} Staff get 6 days [1].", sources);
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 3, 8); // "Staff": the emoji is two UTF-16 units, then a space
+    expect(checkButton()).toBeDefined();
+    await click(saveButton());
+    expect(onSaveHighlight).toHaveBeenCalledWith(2, 2, 7);
+    expect(saveButton()).toBeUndefined();
+  });
+
+  it("offers only Save on a Chat-mode reply", async () => {
+    await openWith("Paris is the capital of France.", []);
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 0, 5);
+    expect(saveButton()).toBeDefined();
+    expect(checkButton()).toBeUndefined();
+  });
+
+  it("offers no Save when the app does not ask for highlights", async () => {
+    await open(() => json({ matches: [] }));
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 0, 5);
+    expect(checkButton()).toBeDefined();
+    expect(saveButton()).toBeUndefined();
   });
 });

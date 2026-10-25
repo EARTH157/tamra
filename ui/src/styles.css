@@ -1129,26 +1129,36 @@ svg.lucide {
   box-decoration-break: clone;
 }
 
-/* "Check source" next to a selection */
-.check-source {
+/* "Check source" and "Save" next to a selection */
+.selection-actions {
   position: fixed;
   z-index: 60;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: var(--shadow-menu);
+}
+
+.selection-actions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
   padding: 0 14px 0 11px;
   border: 0;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: var(--shadow-menu);
+  background: none;
   color: var(--on-primary);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
 
-.check-source:hover {
+.selection-actions button + button {
+  border-left: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
+}
+
+.selection-actions button:hover {
   background: var(--primary-hover);
 }
 
