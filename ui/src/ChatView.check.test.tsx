@@ -22,6 +22,8 @@ afterEach(async () => {
   await view?.unmount();
   view = undefined;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 const base = {
@@ -495,5 +497,24 @@ describe("saving a highlight from an answer", () => {
     await selectIn(first, 0, 5);
     expect(checkButton()).toBeDefined();
     expect(saveButton()).toBeUndefined();
+  });
+});
+
+describe("opening a saved highlight", () => {
+  it("scrolls to the highlight and marks it for a moment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled; // jsdom has none
+    mockFetch({
+      "GET /api/chats/5": () =>
+        json({ ...chat, messages: [message(1, "user", "Leave?"), message(2, "assistant", content, sources)] }),
+    });
+    view = await mount(<ChatView {...base} chatId={5} reveal={{ messageId: 2, start: 0, end: 5, key: 1 }} />);
+    expect(answerText().querySelector("mark.answer-hit")?.textContent).toBe("Staff");
+    expect(scrolled).toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(answerText().querySelector("mark.answer-hit")).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ import { useT } from "./i18n";
 import logo from "./logo.svg";
 import { canThink, useModels } from "./models";
 import { isNotFound } from "./notFound";
-import { utf16ToCp } from "./offsets";
+import { cpToUtf16, utf16ToCp } from "./offsets";
 import { MIN_SELECTION, type Selected, sentenceBefore } from "./selection";
 import { useSettings } from "./settings";
 import SourceDock, { type DockCard } from "./SourceDock";
@@ -65,11 +65,19 @@ function endThought(thought: Thought | null): Thought | null {
 /** The open source and the answer it belongs to ("pending" for the one being streamed). */
 type Opened = { owner: number | "pending"; source: Source };
 
+/** A highlight to show: its message and span (code points). A new `key` shows it again. */
+export type Reveal = { messageId: number; start: number; end: number; key: number };
+
+/** How long an opened highlight stays marked, in ms. */
+const REVEAL_MS = 2000;
+
 type Props = {
   chatId: number | null;
   collectionName?: string;
   /** Save part of a saved answer as a highlight; offsets in code points. Left out: no Save. */
   onSaveHighlight?: (messageId: number, start: number, end: number) => void;
+  /** A highlight opened from the sidebar: scrolled to and marked for a moment. */
+  reveal?: Reveal | null;
   /** Create the chat for its first question; `general` for a Chat-mode one (no home project). */
   createChat: (general: boolean) => Promise<number>;
   onBusyChange: (busy: boolean) => void;
@@ -133,6 +141,7 @@ export default function ChatView({
   defaultProjectId = null,
   onChatChanged,
   onSaveHighlight,
+  reveal,
 }: Props) {
   const t = useT();
   const { settings, update } = useSettings();
@@ -170,6 +179,31 @@ export default function ChatView({
   const scopeSaves = useRef<Promise<unknown>>(Promise.resolve()); // saves still in flight
   const asking = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+
+  // The opened highlight while it is marked (UTF-16 offsets), and the reveal already shown.
+  const [revealed, setRevealed] = useState<(Highlight & { messageId: number }) | null>(null);
+  const revealedKey = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!reveal || reveal.key === revealedKey.current || !detail || detail.id !== chatId) return;
+    const message = detail.messages.find((m) => m.id === reveal.messageId);
+    if (!message) return;
+    revealedKey.current = reveal.key;
+    setRevealed({
+      messageId: message.id,
+      start: cpToUtf16(message.content, reveal.start),
+      end: cpToUtf16(message.content, reveal.end),
+    });
+  }, [reveal, detail, chatId]);
+
+  useEffect(() => {
+    if (!revealed) return;
+    scroller.current
+      ?.querySelector(`[data-message-id="${revealed.messageId}"] mark.answer-hit`)
+      ?.scrollIntoView?.({ block: "center" });
+    const timer = window.setTimeout(() => setRevealed(null), REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealed]);
   const thinkAvailable = canThink(models, settings);
 
   // A model may have been downloaded or imported in Settings meanwhile.
@@ -504,7 +538,11 @@ export default function ChatView({
   // The span checked last stays marked in its answer while its card is open.
   const lastCheck = [...cards].sort((a, b) => b.used - a.used).find((card) => card.check)?.check;
   const highlightFor = (owner: number): Highlight | null =>
-    lastCheck?.messageId === owner ? { start: lastCheck.start, end: lastCheck.end } : null;
+    revealed?.messageId === owner
+      ? revealed
+      : lastCheck?.messageId === owner
+        ? { start: lastCheck.start, end: lastCheck.end }
+        : null;
   const dockCards: DockCard[] = cards.map((card) => {
     const owner = card.check?.messageId ?? card.opened?.owner ?? null;
     const ownerMessage = messages.find((message) => message.id === owner);
@@ -919,7 +957,7 @@ function Answer({
     );
   }
   return (
-    <div className="message assistant">
+    <div className="message assistant" data-message-id={messageId}>
       {thinking}
       {general && (
         <p className="answer-general">

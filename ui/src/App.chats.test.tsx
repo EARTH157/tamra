@@ -55,6 +55,7 @@ describe("The chat list and the Search in chip", () => {
           return sse([{ type: "done", message_id: 1 }]);
         }
         if (key === "PUT /api/chats/3/scope") return json(chat([1, 2]));
+        if (key === "GET /api/highlights") return json({ highlights: [] });
         throw new Error(`unexpected request: ${key}`);
       }),
     );
