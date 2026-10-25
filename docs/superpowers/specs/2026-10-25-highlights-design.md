@@ -97,16 +97,17 @@ END;
 - With no highlights it shows one line: "Select text in an answer and press Save."
 - Each highlight is a card:
   - its text, without the `[n]` markers, up to three lines with an ellipsis;
-  - its chat's title (or "Untitled chat") and the date it was saved;
+  - its chat's title (an untitled chat is named as in the chat list, "New chat") and the date
+    it was saved;
   - a "Chat deleted" label in place of the title link once the chat is gone.
 - Clicking a card whose chat exists opens that chat, scrolls its message so the highlight is
   in view, and marks the highlight with the highlight colour for about two seconds (the same mark
   a checked selection gets). A card whose chat is gone does not open anything.
 - A card's menu (`RowMenu`) has **Copy** (the text as shown, without markers) and **Delete**.
   Delete asks first in a `ConfirmDialog`, as deleting a chat does.
-- The list is loaded when the app starts, and again every time the chat list is refreshed. A
-  deleted chat, a deleted project, or "delete all chats" therefore also updates the highlights'
-  titles and "Chat deleted" labels.
+- The list is loaded when the app starts, every time the chat list is refreshed (after an
+  answer, a deleted project, or "delete all chats"), and after a chat is renamed or deleted in
+  the sidebar. So the titles and the "Chat deleted" labels follow the chats.
 
 ### Opening at the highlight
 
