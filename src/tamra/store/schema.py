@@ -143,6 +143,7 @@ CREATE TABLE highlights (
     created_at TEXT NOT NULL
 );
 CREATE INDEX highlights_by_chat ON highlights(chat_id);
+CREATE INDEX highlights_by_message ON highlights(message_id);
 CREATE TRIGGER chats_before_delete BEFORE DELETE ON chats BEGIN
     UPDATE highlights SET chat_title = old.title WHERE chat_id = old.id;
 END;

@@ -37,6 +37,7 @@ CREATE TABLE highlights (
     created_at TEXT NOT NULL
 );
 CREATE INDEX highlights_by_chat ON highlights(chat_id);
+CREATE INDEX highlights_by_message ON highlights(message_id);
 CREATE TRIGGER chats_before_delete BEFORE DELETE ON chats BEGIN
     UPDATE highlights SET chat_title = old.title WHERE chat_id = old.id;
 END;
@@ -85,8 +86,8 @@ END;
   - An answer still being written shows neither, as today: it has no message id yet.
   - The selection limits are the ones that apply today (2 to 2,000 characters after trimming).
 - Save sends `POST /api/highlights`, with the offsets turned from UTF-16 into code points
-  (`utf16ToCp`). On success the selection is cleared, so the toolbar goes away, and the new
-  highlight is at the top of the sidebar list. A failure shows in the app's problem banner.
+  (`utf16ToCp`). Pressing Save clears the selection, so the toolbar goes away. On success the new
+  highlight is at the top of the sidebar list; a failure shows in the app's problem banner.
 
 ### The sidebar list
 
@@ -111,8 +112,8 @@ END;
 
 ### Opening at the highlight
 
-`ChatView` gets a `reveal` prop: `{messageId, start, end, key}` (UTF-16 offsets, turned from
-code points with `cpToUtf16` against the message content). Once the chat's messages are loaded
+`ChatView` gets a `reveal` prop: `{messageId, start, end, key}` in code points, as the core
+stores them; ChatView turns them into UTF-16 with `cpToUtf16` against the message content. Once the chat's messages are loaded
 and hold that message, the view scrolls it into view and passes the span as the answer's
 `highlight` for about two seconds. A newer `key` reveals again, even in the same chat. A
 message that cannot be found opens the chat without a mark.
