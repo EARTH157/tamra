@@ -1116,7 +1116,7 @@ export default function HighlightList({ highlights, onOpen, onDelete }: Props) {
 }
 
 .highlight:hover {
-  background: var(--hover);
+  background: var(--row-hover);
 }
 
 .highlight-body {
@@ -1149,7 +1149,7 @@ export default function HighlightList({ highlights, onOpen, onDelete }: Props) {
 }
 ```
 
-Check that `--hover`, `--text` and `--muted` exist in `styles.css` (`grep -n "^  --hover\|^  --text\|^  --muted" ui/src/styles.css`); use the names the chat rows use if one differs.
+`--row-hover`, `--text` and `--muted` are the tokens the chat rows use.\|^  --text\|^  --muted" ui/src/styles.css`); use the names the chat rows use if one differs.
 
 - [ ] **Step 6: Run the tests**
 
