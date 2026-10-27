@@ -1,7 +1,7 @@
 # Export an answer: a PDF or Word file the user lays out and edits
 
-Status: approved in brainstorming, pending written-spec review. A spike (§5) comes before the
-implementation plan.
+Status: approved. Spike done (`docs/spikes/2026-10-export-pdf-spike.md`, summary in §5). Plan:
+`docs/superpowers/plans/2026-10-27-export-answer.md`.
 Date: 2026-10-27.
 
 ## Goal
@@ -35,8 +35,12 @@ later without changing the model (§2).
 |---|---|---|
 | Scope of one export | One answer | Each answer has its own numbered sources. A whole chat can come later. |
 | Formats | PDF and Word | Readers read or forward a PDF; others paste a Word file into their own work. |
-| PDF writer | A Python PDF library that shapes text with HarfBuzz, chosen by the spike (§5) | Chromium's print-to-PDF (WebView2, Qt WebEngine) draws Thai correctly but writes a garbled Thai text layer: the M5 spike measured 5-44 echoes a page (`thai_echoes`, `docs/spikes/2026-10-m5-results.md`). Copying or searching Thai in such a file fails. |
-| Word writer | `python-docx` | Already a dependency (the DOCX parser). Word shapes the text itself. |
+| PDF writer | fpdf2 (LGPL-3.0, allowed by the owner) with HarfBuzz shaping (`uharfbuzz`) | The only library in the spike that drew Thai correctly (§5). Chromium's print-to-PDF (WebView2, Qt WebEngine) draws Thai correctly but writes a garbled Thai text layer: the M5 spike measured 5-44 echoes a page (`thai_echoes`, `docs/spikes/2026-10-m5-results.md`). |
+| PDF text layer | Each drawn line is wrapped in a marked-content span whose `/ActualText` is the line's source text | Shaped Thai glyphs extract in the wrong order (10 echoes in the spike). PDFium reads `/ActualText` instead, so copying and Tamra's own indexing get the exact text. One span per line, so no span crosses a page break. |
+| Thai line breaks | ICU's line breaker (Windows' `icu.dll`, through ctypes), with a U+200B at each break opportunity | fpdf2 breaks only at spaces, so a Thai run without spaces broke inside words and even inside clusters. ICU has the Thai dictionary and needs no new dependency. |
+| Fonts | System fonts: Leelawadee UI (regular, bold) for Thai and Latin, Microsoft YaHei for Chinese, added only when the doc has Chinese | All allow editable embedding (`fsType 0x0008`). Nothing to bundle. YaHei takes 0.33 s to load, so a doc without Chinese skips it. |
+| Word writer | `python-docx`, with the fonts and `w:lang` set on the Normal style | Already a dependency (the DOCX parser). Word shapes the text itself. Fonts set on each run are not enough: the template's theme fonts win and Word draws Thai in Angsana New (§5). |
+| Platforms | Windows. On Ubuntu export answers 503 until a follow-up adds ICU's versioned symbols (`ubrk_open_74`) and the Noto fonts | Ubuntu support is on its own branch. The spike could not test fpdf2 with Noto Sans CJK (CFF outlines). |
 | Editor | A side panel of blocks; the preview is the real PDF, re-rendered after edits | One layout engine, so the saved file matches the preview. Editing on the page itself would need a second layout in React, and Chromium and the PDF library break Thai lines differently, so page breaks would not match. |
 | What can be edited | Everything: page, header, block order and size, all text; blocks can be added and deleted | The user's choice. See "The file is not proof". |
 | Persistence | None: the export dialog is one-shot. The organisation header and page settings are remembered in settings. | Closing a dialog with edits asks first, so no work is lost by accident. |
@@ -77,6 +81,7 @@ and for saving. It is plain JSON:
 
 ```
 {
+  "language": "en" | "th",   // the settings language: the writers' fixed texts follow it
   "page":   {"size": "a4" | "letter", "orientation": "portrait" | "landscape",
              "margin_mm": 10..40, "font_pt": 9..16},
   "header": {"org": str, "note": str, "logo": bool},
@@ -116,8 +121,14 @@ Thai dates use the Buddhist era. `page` and `header` start from the remembered s
   replaces the target, so a failed write leaves no broken file. It replies `{"path": str}`, or
   `{"path": null}` when the user cancels.
 - `POST /api/export/logo`: the core opens a file dialog for a PNG or JPEG (at most 2 MB) and
-  copies it into the data folder (`export-logo.png`), so the header can keep it.
-- `PUT /api/settings` remembers `page` and `header` (existing route; new typed fields).
+  copies it into the data folder (`export-logo`; the writers read its type from its bytes), so
+  the header can keep it.
+- `PUT /api/settings` remembers `page` and `header` (existing route). The new settings are
+  `export_paper` (`a4` | `letter`), `export_orientation` (`portrait` | `landscape`),
+  `export_margin_mm` (10-40), `export_font_pt` (9-16), `export_org` (at most 200 characters),
+  `export_note` (at most 500) and `export_logo` (bool). The UI saves them after a successful save.
+- In `--dev` (no window) the save and logo routes answer 501. When ICU or a font is missing, every
+  export route answers 503 "Export is not available on this computer: <what is missing>."
 
 ### Validation (the ExportDoc comes from the client)
 
@@ -131,11 +142,21 @@ Thai dates use the Buddhist era. `page` and `header` start from the remembered s
 ### Modules
 
 A new package, `tamra.export`, owning this stage:
-- `doc.py`: the ExportDoc types, `build(message, ...)` (§2), and `validate(doc, message)`.
-- `pdf.py`: `to_pdf(doc, pictures) -> bytes`, using the library the spike picks.
-- `docx.py`: `to_docx(doc, pictures) -> bytes`, using `python-docx`. Thai runs get a
-  complex-script font (`w:cs`) so Word does not fall back to a font without Thai.
-- `labels.py`: the en and th fixed texts and the date format.
+- `doc.py`: the ExportDoc types (pydantic, unknown fields refused), `build(core, message_id)`
+  (§2), and `check_against(doc, message, pictures)`.
+- `breaks.py`: `with_breaks(text)`, the text with U+200B at ICU's line-break opportunities.
+- `fonts.py`: the system font files; `ExportUnavailable` when one is missing.
+- `pdf.py`: `to_pdf(doc, pictures, logo, fonts) -> bytes` with fpdf2. Each paragraph is split
+  into lines with fpdf2's dry run, and each line is drawn with its own `/ActualText` span.
+- `docx.py`: `to_docx(doc, pictures, logo) -> bytes` with `python-docx`. Only the Normal style
+  is used (bold and size on runs), with the fonts and `w:lang` the spike found.
+- `labels.py`: the en and th fixed texts, the location labels, and the date format.
+- `api.py`: the routes, added to the app by `create_app`.
+
+The packaged exe ships fpdf2 as plain `.py` files (PyInstaller's `module_collection_mode`) with
+its license, and NOTICE names it, so a user can replace it as LGPL-3.0 requires. `selfcheck`
+gains an `export` check that writes a small Thai and Chinese PDF and reads it back, which proves
+fpdf2, fontTools, uharfbuzz, ICU and the fonts work in the frozen exe.
 
 Reused, not copied:
 - `viewer`: `locate`, `pdf_rects` / `ocr_rects`, and page rendering. The viewer gains one
@@ -154,32 +175,36 @@ Reused, not copied:
 - A source file goes away or changes while the dialog is open: the next preview or save drops
   that picture and marks the block `changed`. The text stays.
 - A preview fails: the last good preview stays, with an error line under it.
-- The embedded fonts are missing (§5 decides where they come from): export is refused with a
-  clear message, rather than writing a file with missing glyphs.
+- ICU or a system font is missing: export is refused (503) with what is missing, rather than
+  writing a file with missing glyphs or Thai broken inside words.
 
-## 5. Spike before the plan
+## 5. Spike results
 
-Results go to `docs/spikes/2026-10-export-pdf-spike.md`.
+Full results: `docs/spikes/2026-10-export-pdf-spike.md`.
 
-1. **PDF library.** Try fpdf2 with uharfbuzz, and ReportLab, on a page of mixed Thai, English
-   and Chinese with a page picture. Pass: text extracted with pypdfium2 gives `thai_echoes == 0`,
-   Chinese comes back exactly, and the page looks right. Check each license: fpdf2 is LGPL-3.0,
-   and CLAUDE.md allows LGPL only for PySide6, so that choice goes back to the owner first.
-2. **Fonts.** System fonts (Windows: Leelawadee UI, Microsoft YaHei; Ubuntu once its support is
-   merged: Noto Sans Thai, Noto Sans CJK) against bundled Noto fonts. Record the size the
-   bundle grows by, whether subsetting works, and whether the fonts may be embedded.
-3. **Speed.** A 3-page doc with 2 page pictures must build and render for the preview in about
-   0.5 s on a low-spec laptop. If not, preview only the pages that changed, or a lower scale.
-4. **Word.** A file from `python-docx` with Thai, Chinese and pictures opens correctly in Word
-   and LibreOffice.
+1. **PDF library.** fpdf2 with shaping, U+200B breaks from ICU, and `/ActualText` passed: Thai is
+   drawn correctly, lines break between words, and pypdfium2 extracts every test string exactly
+   with `thai_echoes == 0`. ReportLab lost marks and characters, and drew U+200B as a space.
+2. **Fonts.** The Windows system fonts all allow editable embedding. Subsetting works: 3 pages
+   with 2 pictures are 111 KB (137 KB with Chinese). Bundled fonts were not needed.
+3. **Speed** (Ryzen 7 250; no low-spec laptop measured). A 3-page doc in Thai and English builds
+   and renders for the preview in about 0.27 s. With Chinese it is about 0.77 s, 0.33 s of which
+   is loading YaHei. Keeping the loaded font between previews is a follow-up if this is too slow.
+4. **Word.** Word draws Thai in Leelawadee UI only when the Normal style has explicit fonts, no
+   theme fonts, and `w:lang w:bidi="th-TH"`. LibreOffice was not tested.
 
 ## 6. Testing
 
 - `doc.py`: only cited sources become evidence blocks; a changed or missing file gives no
   picture and `changed: true`; notes have no picture; a message with no cited source is refused;
-  `validate` refuses another message's `n`, a wrong page, unknown fields, and oversized text.
+  the ExportDoc model refuses unknown fields and oversized text, and `check_against` refuses
+  another message's `n` and a wrong page.
+- `breaks.py`: Thai words are split ("การ|จัด|ทำ"), a space is not doubled, and characters
+  outside the BMP keep their offsets.
 - `pdf.py`: the text extracted from the output has the question and answer, `thai_echoes == 0`,
-  and the Chinese test string, the same check as the spike, kept as a regression test.
+  and the Chinese test string, the same check as the spike, kept as a regression test. A
+  paragraph that runs onto a second page still extracts exactly.
+- `selfcheck`: the `export` check passes from source and in the built exe.
 - `docx.py`: read the output back with `python-docx` and compare the text and the picture count.
 - The viewer's new render: the highlight's pixels are blended inside the boxes and unchanged
   outside; the crop contains every box.
