@@ -11,6 +11,10 @@ from tamra.export.breaks import ZWSP, breaks, with_breaks
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="ICU is Windows' icu.dll for now")
 
 
+def test_zwsp_is_u200b():
+    assert ZWSP == "\u200b"
+
+
 def test_thai_words_get_break_opportunities():
     assert with_breaks("การจัดทำเอกสาร").split(ZWSP) == ["การ", "จัด", "ทำ", "เอกสาร"]
 

@@ -11,7 +11,7 @@ from functools import cache
 
 from tamra.export import ExportUnavailable
 
-ZWSP = "​"
+ZWSP = "\u200b"
 _UBRK_LINE = 2
 
 
