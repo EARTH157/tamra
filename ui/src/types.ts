@@ -263,6 +263,14 @@ export type Settings = {
   ask_before_delete: boolean;
   /** AI apps (MCP) may search every project while Tamra is open. */
   mcp_enabled: boolean;
+  /** The exported answer's page and header, remembered between exports. */
+  export_paper: "a4" | "letter";
+  export_orientation: "portrait" | "landscape";
+  export_margin_mm: number;
+  export_font_pt: number;
+  export_org: string;
+  export_note: string;
+  export_logo: boolean;
   api_key_set: boolean;
   api_key_hint: string | null;
   /** Where Tamra keeps its data (read-only; the core's `data_dir`). */

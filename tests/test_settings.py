@@ -51,6 +51,13 @@ def test_every_field_round_trips(store):
         "ask_before_delete": False,
         "linked_models": ({"path": "D:\\Models\\a.gguf", "size": 5, "sha256": "a" * 64},),
         "mcp_enabled": True,
+        "export_paper": "letter",
+        "export_orientation": "landscape",
+        "export_margin_mm": 15,
+        "export_font_pt": 12,
+        "export_org": "ACME",
+        "export_note": "Internal",
+        "export_logo": True,
     }
     assert set(changes) == {f.name for f in dataclasses.fields(Settings)}
     saved = save_settings(store, changes)
@@ -200,3 +207,23 @@ def test_mcp_enabled_must_be_a_bool(store):
     with pytest.raises(ValueError, match="mcp_enabled"):
         save_settings(store, {"mcp_enabled": "yes"})
     assert load_settings(store).mcp_enabled is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("export_paper", "a3"),
+        ("export_orientation", "sideways"),
+        ("export_margin_mm", 5),
+        ("export_margin_mm", 41),
+        ("export_margin_mm", True),
+        ("export_margin_mm", "20"),
+        ("export_font_pt", 17),
+        ("export_org", "x" * 201),
+        ("export_note", "x" * 501),
+        ("export_logo", "yes"),
+    ],
+)
+def test_export_settings_are_checked(store, field, value):
+    with pytest.raises(ValueError, match=field):
+        save_settings(store, {field: value})

@@ -163,3 +163,14 @@ def test_delete_all_chats_removes_chats_messages_and_sources(store):
     assert store._conn.execute("SELECT COUNT(*) FROM message_sources").fetchone()[0] == 0
     assert store.delete_all_chats() == 0
     assert store.create_chat().id  # new chats can still be made
+
+
+def test_question_for_is_the_last_question_before_the_answer(store):
+    chat = store.create_chat()
+    store.add_user_message(chat.id, "first")
+    first = store.add_assistant_message(chat.id, "one", provider=None, model=None, sources=[])
+    store.add_user_message(chat.id, "second")
+    second = store.add_assistant_message(chat.id, "two", provider=None, model=None, sources=[])
+    assert store.question_for(first) == "first"
+    assert store.question_for(second) == "second"
+    assert store.question_for(999) is None

@@ -728,6 +728,17 @@ class Store:
             ).fetchall()
         return MessageRecord(*row, sources=tuple(_source(r) for r in source_rows))
 
+    def question_for(self, message_id: int) -> str | None:
+        """The question an answer replies to: the chat's last user message before it."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT q.content FROM messages a JOIN messages q ON q.chat_id = a.chat_id"
+                " WHERE a.id = ? AND q.role = 'user' AND q.id < a.id"
+                " ORDER BY q.id DESC LIMIT 1",
+                (message_id,),
+            ).fetchone()
+        return row[0] if row else None
+
     def list_messages(self, chat_id: int) -> list[MessageRecord]:
         with self._lock:
             rows = self._conn.execute(

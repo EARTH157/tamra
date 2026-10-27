@@ -29,6 +29,13 @@ export const DEFAULT_SETTINGS: Settings = {
   spacing: "comfortable",
   ask_before_delete: true,
   mcp_enabled: false,
+  export_paper: "a4",
+  export_orientation: "portrait",
+  export_margin_mm: 20,
+  export_font_pt: 11,
+  export_org: "",
+  export_note: "",
+  export_logo: false,
   api_key_set: false,
   api_key_hint: null,
   data_dir: "", // unknown until the core answers
