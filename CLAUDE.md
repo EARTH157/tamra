@@ -75,7 +75,9 @@ Not all of these modules exist yet. Plans add them milestone by milestone.
   chunk is answer text, thinking, or the local model's token `usage`), plus `close()`, `label`,
   and `kind`.
 - **Licenses:** every dependency must be Apache-2.0-compatible. No AGPL or GPL. For
-  example, use `pypdfium2`, never PyMuPDF.
+  example, use `pypdfium2`, never PyMuPDF. fpdf2 (LGPL-3.0) is allowed for writing the
+  exported PDF. It ships as plain `.py` files beside the exe, so a user can replace it. No
+  other LGPL dependency without the owner's approval.
 - **Assets:** model weights and llama.cpp binaries are pinned with sha256. They are never
   committed (`.models/`, `vendor/`).
 - **Secrets:** API keys live only in Windows Credential Manager (`keyring`).
