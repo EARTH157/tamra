@@ -19,9 +19,10 @@ import {
 import { api } from "./api";
 import { projectErrorText } from "./apiErrors";
 import ChatSearch from "./ChatSearch";
-import ChatView from "./ChatView";
+import ChatView, { type Reveal } from "./ChatView";
 import ConfirmDialog from "./ConfirmDialog";
 import DeleteChatDialog from "./DeleteChatDialog";
+import HighlightList from "./HighlightList";
 import { useT } from "./i18n";
 import IndexStatus from "./IndexStatus";
 import { NewProjectDialog, ProjectSettingsDialog } from "./ProjectDialog";
@@ -31,7 +32,7 @@ import SettingsPage from "./SettingsPage";
 import { useSettings } from "./settings";
 import Setup from "./Setup";
 import Splitter from "./Splitter";
-import type { Chat, SettingsTab } from "./types";
+import type { Chat, SavedHighlight, SettingsTab } from "./types";
 import Welcome from "./Welcome";
 
 /** The project dialog that is open, if any. At most one is open at a time. */
@@ -71,7 +72,22 @@ export default function App() {
   // asked for before that change would bring the old chat back, so its answer is not used.
   const chatsVersion = useRef(0);
 
+  const [highlights, setHighlights] = useState<SavedHighlight[]>([]);
+  // The highlight to show in the chat; the sequence makes a second click show it again.
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const revealSeq = useRef(0);
+
+  // The highlights' titles and "Chat deleted" labels follow the chats, so they reload with them.
+  const refreshHighlights = useCallback(async () => {
+    try {
+      setHighlights((await api<{ highlights: SavedHighlight[] }>("GET", "/api/highlights")).highlights);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  }, []);
+
   const refreshChats = useCallback(async () => {
+    void refreshHighlights();
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const version = chatsVersion.current;
@@ -84,7 +100,7 @@ export default function App() {
     } catch (e) {
       setProblem((e as Error).message);
     }
-  }, []);
+  }, [refreshHighlights]);
 
   // When the core comes back after an outage it may have restarted: reload what it has.
   const projectsApi = useProjects(() => void refreshChats());
@@ -141,6 +157,7 @@ export default function App() {
       const chat = await api<Chat>("PATCH", `/api/chats/${id}`, { title });
       chatsVersion.current++;
       setChats((list) => list.map((item) => (item.id === id ? chat : item)));
+      void refreshHighlights();
     } catch (e) {
       setProblem(projectErrorText(e as Error, t));
     }
@@ -162,6 +179,7 @@ export default function App() {
       await api("DELETE", `/api/chats/${id}`);
       chatsVersion.current++;
       setChats((list) => list.filter((chat) => chat.id !== id));
+      void refreshHighlights();
       setActiveId((active) => (active === id ? null : active));
     } catch (e) {
       setProblem((e as Error).message);
@@ -174,6 +192,36 @@ export default function App() {
   function requestDelete(chat: Chat) {
     if (settings.ask_before_delete) setDeleting(chat);
     else void deleteChat(chat.id);
+  }
+
+  async function saveHighlight(messageId: number, start: number, end: number) {
+    try {
+      const saved = await api<SavedHighlight>("POST", "/api/highlights", {
+        message_id: messageId,
+        start,
+        end,
+      });
+      setHighlights((list) => [saved, ...list]);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  }
+
+  /** Delete a highlight; a failure is thrown to the dialog, which shows it and stays open. */
+  async function deleteHighlight(highlight: SavedHighlight) {
+    await api("DELETE", `/api/highlights/${highlight.id}`);
+    setHighlights((list) => list.filter((item) => item.id !== highlight.id));
+  }
+
+  function openHighlight(highlight: SavedHighlight) {
+    if (highlight.chat_id === null || highlight.message_id === null) return;
+    selectChat(highlight.chat_id);
+    setReveal({
+      messageId: highlight.message_id,
+      start: highlight.start,
+      end: highlight.end,
+      key: ++revealSeq.current,
+    });
   }
 
   async function createProject(name: string, folder: string) {
@@ -340,6 +388,7 @@ export default function App() {
           onMoveChat={(chat, toProject) => void moveChat(chat, toProject)}
           onDeleteChat={requestDelete}
         />
+        <HighlightList highlights={highlights} onOpen={openHighlight} onDelete={deleteHighlight} />
         <div className="sidebar-fill" />
         {activeProject && (
           <IndexStatus
@@ -416,6 +465,8 @@ export default function App() {
               createChat={createChat}
               onBusyChange={setBusy}
               onAnswered={() => void refreshChats()}
+              onSaveHighlight={(messageId, start, end) => void saveHighlight(messageId, start, end)}
+              reveal={reveal}
               onOpenSettings={openSettings}
               visible={view === "chat"}
               projects={projects}

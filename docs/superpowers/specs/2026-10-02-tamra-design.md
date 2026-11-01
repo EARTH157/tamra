@@ -95,6 +95,9 @@ which is started on demand in local mode and stopped when the app exits.
   removes it from the scope of the others. Collection names are unique, ignoring case.
 - `messages(id, chat_id, role, content, provider, model, created_at)`
 - `message_sources(message_id, n, chunk_id, file_id, text_snapshot, location_json, file_hash_at_answer)`
+- `highlights(id, text, chat_id, message_id, span_start, span_end, chat_title, created_at)` —
+  parts of answers the user saved (highlights spec). `chat_id` and `message_id` become null when
+  the chat is deleted; a trigger keeps the title the chat had then. Never used in a prompt.
 - `settings(key, value)` — API keys are **not** stored here (see §9)
 
 Deleting a file's chunks and inserting the new ones, with its `ocr_pages` rows, happens in one
@@ -185,6 +188,9 @@ stored in `ocr_pages`.
     cites the notes and never a document. Every fact still carries an `[n]` that shows where
     it came from.
   - Notes never change retrieval or the not-found gate, and never the answer's language.
+- **Highlights** (`docs/superpowers/specs/2026-10-25-highlights-design.md`): select part of an
+  answer and press Save; the sidebar lists every highlight, newest first, and opens its chat at
+  that sentence. Highlights outlive their chats and never reach the model.
 - **Query text:** the latest user question plus the previous user question, so follow-ups
   like "what about item 2?" stay on topic without an extra LLM call.
 - **Conversation (token budget):** earlier exchanges go to the model newest first, as many
@@ -297,6 +303,14 @@ stored in `ocr_pages`.
   button, which opens the document viewer (§8). If `file_hash_at_answer` differs from the
   current file, the panel shows the snapshot with a "document changed since this answer"
   warning.
+- **Layout:** a source opens as a card with a tail pointing at the chip, card, or span that
+  opened it. Up to two cards are open at once. Opening a third replaces the one used least
+  recently, and opening one already shown goes to that card. Docked cards sit in a column at the
+  chat's right, one or two (split top and bottom), and the column's width can be dragged. A card
+  is dragged out by its header (or popped out with its button) to float anywhere over the chat,
+  resizable from its edges and corners. It docks again when pushed against the chat's right
+  edge, into the top or bottom half, and the chat makes room before it is let go. Inside a card,
+  Compare and the page scroll together.
 
 ## 8. Document viewer
 

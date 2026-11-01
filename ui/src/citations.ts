@@ -9,6 +9,12 @@ export type Segment =
  */
 export const MARKER_SOURCE = String.raw`\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]`;
 const MARKER = new RegExp(MARKER_SOURCE, "g");
+const MARKER_AND_SPACE = new RegExp(String.raw`\s*${MARKER_SOURCE}`, "g");
+
+/** Text without its [n] markers, for a place that has no sources to point them at. */
+export function withoutMarkers(text: string): string {
+  return text.replace(MARKER_AND_SPACE, "").trim();
+}
 
 /** Split answer text into plain text and [n] citations. Numbers without a source stay text. */
 export function splitCitations(text: string, sourceCount: number): Segment[] {

@@ -144,6 +144,20 @@ export type SavedContext = Omit<ContextEvent, "type"> & {
 
 export type ChatDetail = Chat & { messages: Message[]; context: SavedContext | null };
 
+/** A part of an answer the user saved. Offsets are code points in the message content. */
+export type SavedHighlight = {
+  id: number;
+  /** The saved text as it was, [n] markers included. */
+  text: string;
+  /** Null once the chat is deleted; the text and the title stay. */
+  chat_id: number | null;
+  message_id: number | null;
+  start: number;
+  end: number;
+  chat_title: string;
+  created_at: string;
+};
+
 /** How Tamra responds: write a cited answer, only show the matching passages, or chat with the
  * model without searching. */
 export type AnswerMode = "answer" | "search" | "chat";

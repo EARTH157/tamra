@@ -86,3 +86,15 @@ class MessageRecord:
     model: str | None
     created_at: str
     sources: tuple[SourceRecord, ...] = ()
+
+
+@dataclass(frozen=True)
+class Highlight:
+    id: int
+    text: str  # the saved part of the message content, [n] markers included
+    chat_id: int | None  # None once the chat is deleted
+    message_id: int | None
+    start: int  # code points in the message content
+    end: int
+    chat_title: str  # the chat's current title, or the one it had when it was deleted
+    created_at: str

@@ -46,6 +46,7 @@ function withChats(extra: Record<string, () => Response> = {}) {
   return mockFetch({
     "GET /api/projects": () => json({ projects: [contracts] }),
     "GET /api/chats": () => json({ chats: [lease] }),
+    "GET /api/highlights": () => json({ highlights: [] }),
     ...extra,
   });
 }
@@ -86,6 +87,7 @@ describe("App", () => {
     mockFetch({
       "GET /api/projects": () => json({ projects: [] }),
       "GET /api/chats": () => json({ chats: [] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
     });
     view = await mount(<App />);
     const text = view.container.textContent ?? "";
@@ -134,11 +136,102 @@ describe("App", () => {
     );
   });
 
+  it("opens a highlight's chat from the sidebar at the highlight", async () => {
+    const saved = {
+      id: 1,
+      text: "Rent is due",
+      chat_id: lease.id,
+      message_id: 2,
+      start: 0,
+      end: 11,
+      chat_title: lease.title,
+      created_at: "2026-10-25T10:00:00+00:00",
+    };
+    const said = (id: number, role: string, content: string) => ({
+      id,
+      role,
+      content,
+      provider: null,
+      model: null,
+      created_at: "t",
+      sources: [],
+    });
+    withChats({
+      "GET /api/highlights": () => json({ highlights: [saved] }),
+      [`GET /api/chats/${lease.id}`]: () =>
+        json({
+          ...lease,
+          messages: [said(1, "user", "Rent?"), said(2, "assistant", "Rent is due on the 1st.")],
+          context: null,
+        }),
+    });
+    view = await mount(<App />);
+    await click(view.container.querySelector("button.highlight-body"));
+    expect(view.container.querySelector("mark.answer-hit")?.textContent).toBe("Rent is due");
+  });
+
+  it("saves a selection of an answer as a highlight and deletes it from the sidebar", async () => {
+    const kept = {
+      id: 7,
+      text: "Rent is due",
+      chat_id: lease.id,
+      message_id: 2,
+      start: 0,
+      end: 11,
+      chat_title: lease.title,
+      created_at: "2026-10-25T10:00:00+00:00",
+    };
+    const said = (id: number, role: string, content: string) => ({
+      id,
+      role,
+      content,
+      provider: null,
+      model: null,
+      created_at: "t",
+      sources: [],
+    });
+    const calls = withChats({
+      [`GET /api/chats/${lease.id}`]: () =>
+        json({
+          ...lease,
+          messages: [said(1, "user", "Rent?"), said(2, "assistant", "Rent is due on the 1st.")],
+          context: null,
+        }),
+      "POST /api/highlights": () => json(kept, 201),
+      "DELETE /api/highlights/7": () => new Response(null, { status: 204 }),
+    });
+    view = await mount(<App />);
+    await click(view.container.querySelector(".chat-title"));
+    const span = view.container.querySelector(".answer-text span[data-start]")!;
+    const range = document.createRange();
+    range.setStart(span.firstChild!, 0);
+    range.setEnd(span.firstChild!, 11); // "Rent is due"
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    await click(buttonByText(view.container, "Save"));
+    expect(calls.find((call) => call.key === "POST /api/highlights")?.body).toEqual({
+      message_id: 2,
+      start: 0,
+      end: 11,
+    });
+    expect(view.container.querySelector(".highlight-text")?.textContent).toBe("Rent is due");
+    await click(view.container.querySelector('button[aria-label="Options for this highlight"]'));
+    await click(buttonByText(document.body, "Delete"));
+    await click(buttonByText(document.body, "Delete highlight"));
+    expect(view.container.querySelector(".highlight-text")).toBeNull();
+    expect(calls.map((call) => call.key)).toContain("DELETE /api/highlights/7");
+    window.getSelection()?.removeAllRanges();
+  });
+
   it("searches the chats with Ctrl+K and opens the one chosen with Enter", async () => {
     const leave = { ...lease, id: 5, title: "Leave policy" };
     const calls = mockFetch({
       "GET /api/projects": () => json({ projects: [contracts] }),
       "GET /api/chats": () => json({ chats: [lease, leave] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
       "GET /api/chats/search?q=rent": () =>
         json({ chats: [{ ...leave, match: "…the monthly rent is 18,500 baht…" }] }),
       "GET /api/chats/5": () => json({ ...leave, messages: [], context: null }),
@@ -291,6 +384,7 @@ describe("App", () => {
         return json({ projects: [contracts] });
       },
       "GET /api/chats": () => json({ chats: [lease] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
     });
     view = await mount(<App />);
     const banner = view.container.querySelector('[role="alert"]');

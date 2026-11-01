@@ -22,6 +22,8 @@ afterEach(async () => {
   await view?.unmount();
   view = undefined;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 const base = {
@@ -221,12 +223,12 @@ describe("checking a source from an answer", () => {
     const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32);
     try {
       await selectIn(first, 0, 5);
-      expect(checkButton()?.style.left).toBe(`${window.innerWidth - 150 - 8}px`);
-      expect(checkButton()?.style.top).toBe("126px");
+      expect(checkButton()?.parentElement?.style.left).toBe(`${window.innerWidth - 150 - 8}px`);
+      expect(checkButton()?.parentElement?.style.top).toBe("126px");
       rect = { right: 40, top: window.innerHeight - 30, bottom: window.innerHeight - 10 };
       await selectIn(first, 0, 9);
-      expect(checkButton()?.style.left).toBe("40px");
-      expect(checkButton()?.style.top).toBe(`${window.innerHeight - 30 - 6 - 32}px`);
+      expect(checkButton()?.parentElement?.style.left).toBe("40px");
+      expect(checkButton()?.parentElement?.style.top).toBe(`${window.innerHeight - 30 - 6 - 32}px`);
     } finally {
       width.mockRestore();
       height.mockRestore();
@@ -389,7 +391,7 @@ describe("checking a source from an answer", () => {
     expect(answerText().querySelector("mark")).toBeNull();
   });
 
-  it("ignores the answer of a check that was replaced", async () => {
+  it("opens a second check in a card of its own, and ignores the answer of a closed one", async () => {
     let releaseFirst: () => void = () => {};
     let requests = 0;
     vi.stubGlobal(
@@ -414,14 +416,20 @@ describe("checking a source from an answer", () => {
     );
     view = await mount(<ChatView {...base} chatId={5} />);
     await click(answerText().querySelectorAll("button.cite")[0]); // pending
-    await click(answerText().querySelectorAll("button.cite")[1]); // replaces it
-    expect(view.container.querySelector("header strong")?.textContent).toBe("notes.txt");
-    await act(async () => releaseFirst());
-    await settle();
-    expect(view.container.querySelector("header strong")?.textContent).toBe("notes.txt");
+    await click(answerText().querySelectorAll("button.cite")[1]); // a card of its own
+    const panels = () => [...view!.container.querySelectorAll(".source-panel")];
+    expect(panels()).toHaveLength(2);
+    expect(panels()[1].querySelector("header strong")?.textContent).toBe("notes.txt");
+    // Both chips are filled; only the span checked last is marked.
+    expect([...answerText().querySelectorAll("button.cite.active")]).toHaveLength(2);
     expect(answerText().querySelector("mark.answer-hit")?.textContent).toBe(
       "The notice period is 30 days",
     );
+    await click(panels()[0].querySelector('button[aria-label="Close source"]'));
+    await act(async () => releaseFirst());
+    await settle();
+    expect(panels()).toHaveLength(1);
+    expect(panels()[0].querySelector("header strong")?.textContent).toBe("notes.txt");
   });
 });
 
@@ -450,5 +458,63 @@ describe("opening the document viewer from the source panel", () => {
     await press(document.body, "Escape");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(view.container.querySelector(".source-panel")).not.toBeNull();
+  });
+});
+
+const saveButton = () => buttonByText(view!.container, "Save");
+
+describe("saving a highlight from an answer", () => {
+  async function openWith(text: string, found: Source[], onSaveHighlight = vi.fn()) {
+    calls = mockFetch({
+      "GET /api/chats/5": () =>
+        json({ ...chat, messages: [message(1, "user", "Leave?"), message(2, "assistant", text, found)] }),
+    });
+    view = await mount(<ChatView {...base} chatId={5} onSaveHighlight={onSaveHighlight} />);
+    return onSaveHighlight;
+  }
+
+  it("offers Save beside Check source and sends code-point offsets", async () => {
+    const onSaveHighlight = await openWith("\u{1F600} Staff get 6 days [1].", sources);
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 3, 8); // "Staff": the emoji is two UTF-16 units, then a space
+    expect(checkButton()).toBeDefined();
+    await click(saveButton());
+    expect(onSaveHighlight).toHaveBeenCalledWith(2, 2, 7);
+    expect(saveButton()).toBeUndefined();
+  });
+
+  it("offers only Save on a Chat-mode reply", async () => {
+    await openWith("Paris is the capital of France.", []);
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 0, 5);
+    expect(saveButton()).toBeDefined();
+    expect(checkButton()).toBeUndefined();
+  });
+
+  it("offers no Save when the app does not ask for highlights", async () => {
+    await open(() => json({ matches: [] }));
+    const first = answerText().querySelector("span[data-start]")!;
+    await selectIn(first, 0, 5);
+    expect(checkButton()).toBeDefined();
+    expect(saveButton()).toBeUndefined();
+  });
+});
+
+describe("opening a saved highlight", () => {
+  it("scrolls to the highlight and marks it for a moment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled; // jsdom has none
+    mockFetch({
+      "GET /api/chats/5": () =>
+        json({ ...chat, messages: [message(1, "user", "Leave?"), message(2, "assistant", content, sources)] }),
+    });
+    view = await mount(<ChatView {...base} chatId={5} reveal={{ messageId: 2, start: 0, end: 5, key: 1 }} />);
+    expect(answerText().querySelector("mark.answer-hit")?.textContent).toBe("Staff");
+    expect(scrolled).toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(answerText().querySelector("mark.answer-hit")).toBeNull();
   });
 });
