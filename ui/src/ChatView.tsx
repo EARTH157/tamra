@@ -633,7 +633,8 @@ export default function ChatView({
           )}
           {pending && (
             <>
-              <div className="message user">{pending.question}</div>
+              {/* Only the pending pair animates in: the saved copy that replaces it must not replay. */}
+              <div className="message user arriving">{pending.question}</div>
               {pending.text ||
               pending.done ||
               (pending.mode === "search" && pending.sources.length > 0) ? (
@@ -651,7 +652,7 @@ export default function ChatView({
                 />
               ) : (
                 !pending.error && (
-                  <div className="message assistant">
+                  <div className="message assistant arriving">
                     {pending.thought ? (
                       <Thinking thought={pending.thought} />
                     ) : (

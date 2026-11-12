@@ -3733,3 +3733,108 @@ svg.lucide {
   display: flex;
   margin: 8px auto;
 }
+
+/* Motion ----------------------------------------------------------------------------------- */
+/* Quiet and short. Without the media query nothing moves: Windows' "animation effects" off
+   (prefers-reduced-motion) gets every element in its final state. */
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* The question and its answer as they come in */
+  .message.arriving {
+    animation: rise 280ms var(--ease-out) both;
+  }
+
+  /* The welcome and empty-chat hero, one line after another */
+  .hero > * {
+    animation: rise 460ms var(--ease-out) both;
+  }
+
+  .hero > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+
+  .hero > :nth-child(3) {
+    animation-delay: 140ms;
+  }
+
+  .hero > :nth-child(4) {
+    animation-delay: 210ms;
+  }
+
+  .hero > :nth-child(5) {
+    animation-delay: 280ms;
+  }
+
+  .overlay,
+  .drop-overlay {
+    animation: fade-in 180ms ease both;
+  }
+
+  .dialog,
+  .drop-card {
+    animation: pop 240ms var(--ease-out) both;
+  }
+
+  .menu {
+    transform-origin: top center;
+    animation: menu-in 150ms var(--ease-out) both;
+  }
+
+  .btn,
+  .icon-button,
+  .menu-item,
+  .menu-entry {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform 90ms ease;
+  }
+
+  .btn:active:not(:disabled),
+  .icon-button:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+  }
+
+  .cite {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      transform 150ms var(--ease-out);
+  }
+
+  .cite:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
