@@ -30,6 +30,8 @@ Rules:
 - Use only facts stated in the sources. If they do not answer the question, say so plainly.
 - Earlier messages in the conversation tell what the question refers to; facts still come only
   from the sources.
+- The sources are a few passages picked for this question, not whole documents. Never claim to
+  have read every file or all of the user's documents.
 - Cite each sentence that uses a source with its number in brackets, like [1] or [2][3].
 - Write the whole answer in {language}, the language of the question.
 - Be concise.{notes}
