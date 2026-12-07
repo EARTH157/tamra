@@ -5,7 +5,8 @@ import SettingsModel from "./SettingsModel";
 import SettingsStyle from "./SettingsStyle";
 import type { SettingsTab } from "./types";
 
-const TABS: SettingsTab[] = ["general", "model", "style"];
+/** The tabs in order: AI model first. The command palette lists them the same way. */
+export const TABS: SettingsTab[] = ["model", "general", "style"];
 
 type Props = {
   tab: SettingsTab;
@@ -16,7 +17,7 @@ type Props = {
   onChatsDeleted: () => Promise<void> | void;
 };
 
-/** The Settings page: a heading, three tabs (General, AI model, Style) and the open tab. */
+/** The Settings page: a heading, three tabs (AI model, General, Style) and the open tab. */
 export default function SettingsPage({ tab, onTabChange, ...general }: Props) {
   const t = useT();
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});

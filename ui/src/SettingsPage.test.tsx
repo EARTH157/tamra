@@ -136,19 +136,19 @@ async function choose(select: HTMLSelectElement, value: string) {
 
 describe("Settings tabs", () => {
   it("shows the heading, the subtitle of the open tab, and switches with the arrow keys", async () => {
-    await mountPage();
+    await mountPage({ tab: "model" });
     expect(find("h1").textContent).toBe("Settings");
-    expect(text()).toContain("Language and the data Tamra keeps on this computer.");
-    expect(tab("General").getAttribute("aria-selected")).toBe("true");
-    await press(tab("General"), "ArrowRight");
-    expect(tab("AI model").getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(tab("AI model"));
     expect(text()).toContain("Choose where answers are generated.");
+    expect(tab("AI model").getAttribute("aria-selected")).toBe("true");
     await press(tab("AI model"), "ArrowRight");
+    expect(tab("General").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab("General"));
+    expect(text()).toContain("Language and the data Tamra keeps on this computer.");
+    await press(tab("General"), "ArrowRight");
     expect(text()).toContain("These choices change the app only, never your documents.");
     await press(tab("Style"), "ArrowRight"); // wraps around
-    expect(tab("General").getAttribute("aria-selected")).toBe("true");
-    await press(tab("General"), "End");
+    expect(tab("AI model").getAttribute("aria-selected")).toBe("true");
+    await press(tab("AI model"), "End");
     expect(tab("Style").getAttribute("aria-selected")).toBe("true");
   });
 
@@ -377,15 +377,14 @@ describe("AI model tab: local", () => {
     expect(row.textContent).toContain("Download");
   });
 
-  it("shows the search model above the local models, installed", async () => {
+  it("shows the search model, installed, under Advanced", async () => {
     await mountPage({ tab: "model" });
     const row = find(".search-model");
     expect(row.textContent).toContain("bge-m3 (int8)");
     expect(row.textContent).toContain("585 MB");
     expect(row.textContent).toContain("Installed");
     expect(text()).toContain("Needed to search your documents. It always runs on this computer.");
-    const heading = [...view!.container.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(heading.indexOf("Search model")).toBeLessThan(heading.indexOf("Local model"));
+    expect(find("details.settings-advanced").textContent).toContain("Search model");
   });
 
   it("asks before downloading the search model, then starts the download", async () => {
@@ -1278,5 +1277,35 @@ describe("Style tab", () => {
     await mountPage({ tab: "style", settings: { language: "th" } });
     expect(find(".preview .message.user").textContent).toBe("พนักงานใหม่ลาพักร้อนได้กี่วัน");
     expect(radio("ตาม Windows")).toBeDefined();
+  });
+});
+
+describe("AI model tab: advanced section", () => {
+  it("lists AI model as the first tab", async () => {
+    await mountPage({ tab: "model" });
+    const tabs = [...document.querySelectorAll('[role="tab"]')].map((el) => el.textContent);
+    expect(tabs).toEqual(["AI model", "General", "Style"]);
+  });
+
+  it("keeps the search, ranking, OCR, context and import settings under Advanced, closed at first", async () => {
+    localStorage.removeItem("tamra.settings.advanced");
+    await mountPage({ tab: "model" });
+    const advanced = find<HTMLDetailsElement>("details.settings-advanced");
+    expect(advanced.open).toBe(false);
+    expect(advanced.querySelector("summary")?.textContent).toBe("Advanced");
+    expect(advanced.textContent).toContain("Search model");
+    expect(advanced.textContent).toContain("Import model file…");
+  });
+
+  it("remembers whether Advanced is open", async () => {
+    localStorage.setItem("tamra.settings.advanced", "1");
+    await mountPage({ tab: "model" });
+    const advanced = find<HTMLDetailsElement>("details.settings-advanced");
+    expect(advanced.open).toBe(true);
+    await act(async () => {
+      advanced.open = false;
+      advanced.dispatchEvent(new Event("toggle"));
+    });
+    expect(localStorage.getItem("tamra.settings.advanced")).toBe("0");
   });
 });

@@ -68,7 +68,7 @@ export default function App() {
   const [view, setView] = useState<"chat" | "settings">("chat");
   // shortcut: kept for this run only; save it in settings if people want it to stay.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("model");
   const [dropping, setDropping] = useState(false); // files are being dragged over the window
 
   // Bumped when a chat is changed here (renamed, moved, new scope). A reload of the list that was
@@ -437,7 +437,7 @@ export default function App() {
           type="button"
           className="sidebar-settings"
           aria-current={view === "settings" ? "page" : undefined}
-          onClick={() => (view === "settings" ? transition(() => setView("chat")) : openSettings("general"))}
+          onClick={() => (view === "settings" ? transition(() => setView("chat")) : openSettings("model"))}
         >
           <SlidersHorizontal size={16} />
           {t("settings.open")}

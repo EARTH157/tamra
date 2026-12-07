@@ -2849,7 +2849,37 @@ svg.lucide {
 }
 
 .settings-section {
-  margin-top: 28px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.settings-advanced {
+  margin-top: 16px;
+}
+
+.settings-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings-advanced > summary::before {
+  content: "›";
+  display: inline-block;
+  font-size: 16px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.settings-advanced[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .settings-heading {

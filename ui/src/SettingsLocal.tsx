@@ -116,16 +116,101 @@ function baseName(path: string): string {
 
 type ImportNote = { ok: boolean; text: string };
 
-/** The local model list: pick one, download or cancel, and import a file. */
+/** Import a model file: pick it, or type its path where there is no file picker. */
+export function ImportModel({ refresh }: Pick<ModelsApi, "refresh">) {
+  const t = useT();
+  const [typing, setTyping] = useState(false); // no file picker here: ask for the path instead
+  const [path, setPath] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [note, setNote] = useState<ImportNote | null>(null);
+
+  async function importPath(file: string) {
+    setImporting(true);
+    setNote(null);
+    try {
+      const result = await api<ImportResult>("POST", "/api/models/import", { path: file });
+      const name = baseName(result.path);
+      const warning = t("settings.uncatalogued");
+      setNote({
+        ok: true,
+        text: result.linked
+          ? result.catalogued
+            ? t("settings.importedLinked", { file: name })
+            : t("settings.importedLinkedOther", { file: name, warning })
+          : result.catalogued
+            ? t("settings.importedCatalogued", { file: name })
+            : t("settings.importedOther", { file: name, warning }),
+      });
+      setTyping(false);
+      setPath("");
+      await refresh();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function chooseFile() {
+    setNote(null);
+    try {
+      const picked = await api<{ file_path: string | null }>("POST", "/api/pick-file");
+      if (picked.file_path) await importPath(picked.file_path);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 501) setTyping(true);
+      else setNote({ ok: false, text: (e as Error).message });
+    }
+  }
+
+  function submitPath(event: FormEvent) {
+    event.preventDefault();
+    if (path.trim()) void importPath(path.trim());
+  }
+
+  return (
+    <>
+      <div className="import-row">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void chooseFile()}
+          disabled={importing}
+        >
+          {importing ? t("settings.importing") : t("settings.importButton")}
+        </button>
+        <span className="settings-row-hint">{t("settings.importHint")}</span>
+      </div>
+      {typing && (
+        <form className="path-row import-path" onSubmit={submitPath}>
+          <label className="path-field">
+            <input
+              aria-label={t("settings.importPathLabel")}
+              placeholder={t("settings.importPathPlaceholder")}
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              data-autofocus
+            />
+          </label>
+          <button type="submit" className="btn primary" disabled={importing || !path.trim()}>
+            {t("settings.importGo")}
+          </button>
+        </form>
+      )}
+      {note && (
+        <p className={note.ok ? "import-note" : "field-error"} role={note.ok ? "status" : "alert"}>
+          {note.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The local model list: pick one, download or cancel. */
 export default function SettingsLocal({ models, refresh }: ModelsApi) {
   const t = useT();
   const { settings, update } = useSettings();
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<LocalModel | null>(null);
-  const [typing, setTyping] = useState(false); // no file picker here: ask for the path instead
-  const [path, setPath] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [note, setNote] = useState<ImportNote | null>(null);
 
   // Progress, once a second, only while a model downloads or is being checked.
   const active = models?.local.some(isDownloading) ?? false;
@@ -179,49 +264,6 @@ export default function SettingsLocal({ models, refresh }: ModelsApi) {
     }
   }
 
-  async function importPath(file: string) {
-    setImporting(true);
-    setNote(null);
-    try {
-      const result = await api<ImportResult>("POST", "/api/models/import", { path: file });
-      const name = baseName(result.path);
-      const warning = t("settings.uncatalogued");
-      setNote({
-        ok: true,
-        text: result.linked
-          ? result.catalogued
-            ? t("settings.importedLinked", { file: name })
-            : t("settings.importedLinkedOther", { file: name, warning })
-          : result.catalogued
-            ? t("settings.importedCatalogued", { file: name })
-            : t("settings.importedOther", { file: name, warning }),
-      });
-      setTyping(false);
-      setPath("");
-      await refresh();
-    } catch (e) {
-      setNote({ ok: false, text: (e as Error).message });
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function chooseFile() {
-    setNote(null);
-    try {
-      const picked = await api<{ file_path: string | null }>("POST", "/api/pick-file");
-      if (picked.file_path) await importPath(picked.file_path);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 501) setTyping(true);
-      else setNote({ ok: false, text: (e as Error).message });
-    }
-  }
-
-  function submitPath(event: FormEvent) {
-    event.preventDefault();
-    if (path.trim()) void importPath(path.trim());
-  }
-
   return (
     <Section title={t("settings.localModel")}>
       {models && <p className="settings-detected">{detected(models.hardware, t)}</p>}
@@ -257,39 +299,6 @@ export default function SettingsLocal({ models, refresh }: ModelsApi) {
           />
         ))}
       </div>
-
-      <div className="import-row">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void chooseFile()}
-          disabled={importing}
-        >
-          {importing ? t("settings.importing") : t("settings.importButton")}
-        </button>
-        <span className="settings-row-hint">{t("settings.importHint")}</span>
-      </div>
-      {typing && (
-        <form className="path-row import-path" onSubmit={submitPath}>
-          <label className="path-field">
-            <input
-              aria-label={t("settings.importPathLabel")}
-              placeholder={t("settings.importPathPlaceholder")}
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              data-autofocus
-            />
-          </label>
-          <button type="submit" className="btn primary" disabled={importing || !path.trim()}>
-            {t("settings.importGo")}
-          </button>
-        </form>
-      )}
-      {note && (
-        <p className={note.ok ? "import-note" : "field-error"} role={note.ok ? "status" : "alert"}>
-          {note.text}
-        </p>
-      )}
 
       {confirming && (
         <ConfirmDialog

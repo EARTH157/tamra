@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import Modal from "./Modal";
+import { TABS } from "./SettingsPage";
 import { GROUPS, PER_GROUP, type PaletteItem, rankItems } from "./palette";
 import type { Chat, ChatMatch, Project, SettingsTab } from "./types";
 
@@ -23,7 +24,6 @@ type Props = {
 };
 
 const optionId = (row: PaletteItem) => `palette-${row.id.replace(/[^\w-]/g, "-")}`;
-const SETTINGS_TABS: SettingsTab[] = ["model", "general", "style"];
 const ICONS = { chats: MessageSquare, projects: Folder, settings: SlidersHorizontal, actions: Zap };
 
 /** The command palette (Ctrl+K): chats (by title or message), projects, settings and actions. */
@@ -73,7 +73,7 @@ export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onO
       detail: project.folder_path,
       run: () => onOpenProject(project.id),
     })),
-    ...SETTINGS_TABS.map((tab): PaletteItem => ({
+    ...TABS.map((tab): PaletteItem => ({
       id: `settings:${tab}`,
       group: "settings",
       label: t(`settings.tab.${tab}`),

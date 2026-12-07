@@ -358,6 +358,7 @@ export const en = {
   "mcp.badge": "AI apps can search",
 
   "settings.aiMode": "AI mode",
+  "settings.advanced": "Advanced",
   "settings.modeLocal": "Local model",
   "settings.modeLocalText": "Runs on this computer. Nothing leaves it.",
   "settings.modeCloud": "Cloud API",

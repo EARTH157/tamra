@@ -499,6 +499,8 @@ describe("Settings in the app", () => {
     await click(settingsButton());
     expect(view!.container.querySelector(".settings h1")?.textContent).toBe("Settings");
     expect(settingsButton()?.getAttribute("aria-current")).toBe("page");
+    expect(view!.container.textContent).toContain("Choose where answers are generated.");
+    await click(buttonByText(view!.container, "General"));
     expect(view!.container.textContent).toContain("Interface language");
     await click(view!.container.querySelector('button[title="Lease length"]'));
     expect(view!.container.querySelector(".settings")).toBeNull();
@@ -614,6 +616,7 @@ describe("Settings in the app", () => {
     await click(view!.container.querySelector('button[title="Lease length"]'));
     expect(view!.container.querySelector(".chat-row.active")).not.toBeNull();
     await click(settingsButton());
+    await click(buttonByText(view!.container, "General"));
     expect(view!.container.textContent).toContain("1 chat saved on this computer");
     await click(buttonByText(view!.container, "Delete all chats"));
     await click(buttonByText(dialog()!, "Delete all chats"));

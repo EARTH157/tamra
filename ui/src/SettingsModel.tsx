@@ -5,9 +5,19 @@ import { useModels } from "./models";
 import { useSettings } from "./settings";
 import SettingsCloud from "./SettingsCloud";
 import { RadioMark, Section } from "./SettingsControls";
-import SettingsLocal, { ContextSetting } from "./SettingsLocal";
+import SettingsLocal, { ContextSetting, ImportModel } from "./SettingsLocal";
 import SettingsSearchModel from "./SettingsSearchModel";
 import type { Mode } from "./types";
+
+export const ADVANCED_KEY = "tamra.settings.advanced";
+
+function advancedWasOpen(): boolean {
+  try {
+    return localStorage.getItem(ADVANCED_KEY) === "1";
+  } catch {
+    return false; // storage unavailable
+  }
+}
 
 /** The AI model tab: the mode cards, then the local model list or the Cloud API form. */
 export default function SettingsModel() {
@@ -15,6 +25,7 @@ export default function SettingsModel() {
   const { settings, update } = useSettings();
   const modelsApi = useModels(settings);
   const [error, setError] = useState<string | null>(null);
+  const [advanced, setAdvanced] = useState(advancedWasOpen);
 
   function choose(mode: Mode) {
     if (mode === settings.mode) return;
@@ -55,13 +66,29 @@ export default function SettingsModel() {
           ))}
         </div>
       </Section>
-      <SettingsSearchModel {...modelsApi} />
-      <SettingsSearchModel {...modelsApi} kind="reranker" />
-      <SettingsSearchModel {...modelsApi} kind="ocr" />
       {settings.mode === "api" ? <SettingsCloud /> : <SettingsLocal {...modelsApi} />}
-      {settings.mode === "local" && modelsApi.models?.context && (
-        <ContextSetting context={modelsApi.models.context} />
-      )}
+      <details
+        className="settings-advanced"
+        open={advanced}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setAdvanced(open);
+          try {
+            localStorage.setItem(ADVANCED_KEY, open ? "1" : "0");
+          } catch {
+            // storage unavailable: it opens closed next time
+          }
+        }}
+      >
+        <summary>{t("settings.advanced")}</summary>
+        <SettingsSearchModel {...modelsApi} />
+        <SettingsSearchModel {...modelsApi} kind="reranker" />
+        <SettingsSearchModel {...modelsApi} kind="ocr" />
+        {settings.mode === "local" && modelsApi.models?.context && (
+          <ContextSetting context={modelsApi.models.context} />
+        )}
+        {settings.mode === "local" && <ImportModel refresh={modelsApi.refresh} />}
+      </details>
     </>
   );
 }

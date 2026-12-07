@@ -355,6 +355,7 @@ export const th: Record<TranslationKey, string> = {
   "mcp.badge": "แอป AI ค้นหาได้",
 
   "settings.aiMode": "โหมด AI",
+  "settings.advanced": "ขั้นสูง",
   "settings.modeLocal": "โมเดลในเครื่อง",
   "settings.modeLocalText": "ทำงานในคอมพิวเตอร์เครื่องนี้ ไม่มีอะไรออกไปนอกเครื่อง",
   "settings.modeCloud": "API บนคลาวด์",
