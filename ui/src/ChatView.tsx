@@ -9,6 +9,7 @@ import CitePreview from "./CitePreview";
 import Composer from "./Composer";
 import { type ContextUse, contextUse, savedContextUse } from "./ContextMeter";
 import DocumentViewer from "./DocumentViewer";
+import { focusComposer } from "./focus";
 import { useT } from "./i18n";
 import logo from "./logo.svg";
 import { canThink, useModels } from "./models";
@@ -547,6 +548,28 @@ export default function ChatView({
       : lastCheck?.messageId === owner
         ? { start: lastCheck.start, end: lastCheck.end }
         : null;
+  // Ctrl+L puts the cursor in the question box and Ctrl+\ shows or hides the sources, also while
+  // an answer is written. Not under a dialog, and not while Settings covers the chat.
+  const toggleSources = useRef(() => {});
+  toggleSources.current = () => {
+    if (cards.length) return setCards([]);
+    const source = lastAnswer?.sources[0];
+    if (lastAnswer && source) openSource(lastAnswer.id, source);
+  };
+  useEffect(() => {
+    if (!visible) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.code !== "KeyL" && event.code !== "Backslash") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      if (event.code === "KeyL") focusComposer();
+      else toggleSources.current();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [visible]);
+
   const dockCards: DockCard[] = cards.map((card) => {
     const owner = card.check?.messageId ?? card.opened?.owner ?? null;
     const ownerMessage = messages.find((message) => message.id === owner);

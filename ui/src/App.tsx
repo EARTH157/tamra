@@ -19,6 +19,7 @@ import {
 import { api } from "./api";
 import { projectErrorText } from "./apiErrors";
 import ChatSearch from "./ChatSearch";
+import type { PaletteItem } from "./palette";
 import ChatView, { type Reveal } from "./ChatView";
 import ConfirmDialog from "./ConfirmDialog";
 import DeleteChatDialog from "./DeleteChatDialog";
@@ -51,7 +52,7 @@ const SIDEBAR_MAX = 480;
 
 export default function App() {
   const t = useT();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   // The project the user is working in: where "New chat" starts a chat, and whose card is shown.
@@ -300,15 +301,35 @@ export default function App() {
     }
   }
 
-  // Ctrl+K searches the chats and Ctrl+N starts one, wherever focus is. The physical key decides,
-  // so a Thai keyboard layout works too. Not while an answer is written or another dialog is open.
+  const dark = document.documentElement.dataset.theme === "dark";
+  const paletteActions: PaletteItem[] = [
+    { id: "action:new-chat", group: "actions", label: t("app.newChat"), keys: "Ctrl+N", run: newChat },
+    {
+      id: "action:new-project",
+      group: "actions",
+      label: t("app.newProject"),
+      run: () => setDialog({ kind: "newProject" }),
+    },
+    {
+      id: "action:theme",
+      group: "actions",
+      label: dark ? t("palette.themeLight") : t("palette.themeDark"),
+      run: () => void update({ theme: dark ? "light" : "dark" }).catch((e: Error) => setProblem(e.message)),
+    },
+  ];
+
+  // Ctrl+K opens the palette, Ctrl+N starts a chat and Ctrl+, opens Settings, wherever focus is.
+  // The physical key decides, so a Thai keyboard layout works too. Ctrl+L and Ctrl+\ belong to
+  // the chat (ChatView).
   const shortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   shortcut.current = (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-    if (event.code !== "KeyK" && event.code !== "KeyN") return;
+    if (event.code !== "KeyK" && event.code !== "KeyN" && event.code !== "Comma") return;
     event.preventDefault(); // Ctrl+N would open a new window
-    if (busy || dialog || deleting || searching || !projects?.length) return;
-    if (event.code === "KeyK") setSearching(chats.length > 0);
+    if (dialog || deleting || searching) return;
+    if (event.code === "Comma") return openSettings("model"); // also while an answer is written
+    if (busy || !projects?.length) return;
+    if (event.code === "KeyK") setSearching(true);
     else newChat();
   };
   useEffect(() => {
@@ -369,7 +390,7 @@ export default function App() {
             aria-label={t("search.open")}
             title={t("search.open")}
             onClick={() => setSearching(true)}
-            disabled={busy || !chats.length}
+            disabled={busy}
           >
             <Search size={16} />
           </button>
@@ -551,6 +572,18 @@ export default function App() {
             setSearching(false);
             selectChat(id);
           }}
+          onOpenProject={(id) => {
+            setSearching(false);
+            transition(() => {
+              setProjectId(id);
+              setView("chat");
+            });
+          }}
+          onOpenSettings={(tab) => {
+            setSearching(false);
+            openSettings(tab);
+          }}
+          actions={paletteActions}
           onClose={() => setSearching(false)}
         />
       )}

@@ -2554,7 +2554,7 @@ svg.lucide {
   list-style: none;
 }
 
-.chat-search-results li {
+.chat-search-results li[role="option"] {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -2563,13 +2563,13 @@ svg.lucide {
   cursor: pointer;
 }
 
-.chat-search-results li > svg {
+.chat-search-results li[role="option"] > svg {
   flex: none;
   margin-top: 2px;
   color: var(--muted);
 }
 
-.chat-search-results li.active {
+.chat-search-results li[role="option"].active {
   background: var(--sidebar);
 }
 
@@ -2595,12 +2595,6 @@ svg.lucide {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.chat-search-project {
-  flex: none;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .chat-search-match {
@@ -4087,4 +4081,28 @@ mark.answer-backed {
     opacity: 0;
     transform: translateY(6px);
   }
+}
+
+.palette-group {
+  margin: 10px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-search-results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-search-results kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 11px;
 }

@@ -1,9 +1,10 @@
-import { MessageSquare, Search } from "lucide-react";
+import { Folder, MessageSquare, Search, SlidersHorizontal, Zap } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import Modal from "./Modal";
-import type { Chat, ChatMatch, Project } from "./types";
+import { GROUPS, PER_GROUP, type PaletteItem, rankItems } from "./palette";
+import type { Chat, ChatMatch, Project, SettingsTab } from "./types";
 
 /** How long typing must pause before the core is asked, and how many recent chats show first. */
 const DEBOUNCE_MS = 150;
@@ -14,11 +15,18 @@ type Props = {
   chats: Chat[];
   projects: Project[];
   onOpen: (id: number) => void;
+  onOpenProject: (id: number) => void;
+  onOpenSettings: (tab: SettingsTab) => void;
+  /** New chat, New project, Switch theme: built by the app, which can run them. */
+  actions: PaletteItem[];
   onClose: () => void;
 };
 
-/** Find a chat by its title or what was said in it (Ctrl+K), and open it with Enter. */
-export default function ChatSearch({ chats, projects, onOpen, onClose }: Props) {
+const SETTINGS_TABS: SettingsTab[] = ["model", "general", "style"];
+const ICONS = { chats: MessageSquare, projects: Folder, settings: SlidersHorizontal, actions: Zap };
+
+/** The command palette (Ctrl+K): chats (by title or message), projects, settings and actions. */
+export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onOpenSettings, actions, onClose }: Props) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<ChatMatch[] | null>(null); // null: nothing typed yet
@@ -48,11 +56,39 @@ export default function ChatSearch({ chats, projects, onOpen, onClose }: Props) 
     return () => window.clearTimeout(timer);
   }, [wanted]);
 
-  const rows: ChatMatch[] = found ?? chats.slice(0, RECENT).map((chat) => ({ ...chat, match: null }));
-  useEffect(() => setActive(0), [found]);
+  const chatRows: ChatMatch[] = found ?? chats.slice(0, RECENT).map((chat) => ({ ...chat, match: null }));
+  const chatItems: PaletteItem[] = chatRows.slice(0, PER_GROUP).map((chat) => ({
+    id: `chat:${chat.id}`,
+    group: "chats",
+    label: chat.title || t("chatList.untitled"),
+    detail: chat.match ?? projects.find((p) => p.id === chat.project_id)?.name,
+    run: () => onOpen(chat.id),
+  }));
+  const others: PaletteItem[] = [
+    ...projects.map((project): PaletteItem => ({
+      id: `project:${project.id}`,
+      group: "projects",
+      label: project.name,
+      detail: project.folder_path,
+      run: () => onOpenProject(project.id),
+    })),
+    ...SETTINGS_TABS.map((tab): PaletteItem => ({
+      id: `settings:${tab}`,
+      group: "settings",
+      label: t(`settings.tab.${tab}`),
+      keys: tab === "model" ? "Ctrl+," : undefined,
+      run: () => onOpenSettings(tab),
+    })),
+    ...actions,
+  ];
+  // The core already searched the chats (titles and messages); the rest is matched here.
+  const rows = [...chatItems, ...rankItems(wanted, others)];
+  useEffect(() => setActive(0), [found, wanted]);
 
-  function open(row: ChatMatch | undefined) {
-    if (row) onOpen(row.id);
+  function run(row: PaletteItem | undefined) {
+    if (!row) return;
+    onClose();
+    row.run();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -62,12 +98,11 @@ export default function ChatSearch({ chats, projects, onOpen, onClose }: Props) 
       setActive((i) => (rows.length ? (i + step + rows.length) % rows.length : 0));
     } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      open(rows[active]);
+      run(rows[active]);
     }
   }
 
-  const projectName = (chat: Chat) => projects.find((p) => p.id === chat.project_id)?.name;
-  const optionId = (id: number) => `chat-search-${id}`;
+  const optionId = (row: PaletteItem) => `palette-${row.id.replace(/[^\w-]/g, "-")}`;
 
   return (
     <Modal labelledBy="chat-search-title" onClose={onClose}>
@@ -82,7 +117,7 @@ export default function ChatSearch({ chats, projects, onOpen, onClose }: Props) 
           role="combobox"
           aria-expanded="true"
           aria-controls="chat-search-results"
-          aria-activedescendant={rows[active] ? optionId(rows[active].id) : undefined}
+          aria-activedescendant={rows[active] ? optionId(rows[active]) : undefined}
           aria-label={t("search.title")}
           placeholder={t("search.placeholder")}
           value={query}
@@ -91,31 +126,42 @@ export default function ChatSearch({ chats, projects, onOpen, onClose }: Props) 
           onKeyDown={onKeyDown}
         />
       </div>
-      <p className="chat-search-label">
-        {failed ? t("search.failed") : found === null ? t("search.recent") : null}
-      </p>
-      {found !== null && found.length === 0 && !failed ? (
+      {failed && <p className="chat-search-label">{t("search.failed")}</p>}
+      {rows.length === 0 ? (
         <p className="chat-search-empty">{t("search.none", { query: wanted })}</p>
       ) : (
         <ul id="chat-search-results" className="chat-search-results" role="listbox" aria-label={t("search.title")}>
-          {rows.map((row, i) => (
-            <li
-              key={row.id}
-              id={optionId(row.id)}
-              role="option"
-              aria-selected={i === active}
-              className={i === active ? "active" : undefined}
-              onMouseMove={() => setActive(i)}
-              onClick={() => open(row)}
-            >
-              <MessageSquare size={15} aria-hidden="true" />
-              <span className="chat-search-text">
-                <span className="chat-search-row-head">
-                  <span className="chat-search-name">{row.title || t("chatList.untitled")}</span>
-                  {projectName(row) && <span className="chat-search-project">{projectName(row)}</span>}
-                </span>
-                {row.match && <span className="chat-search-match">{row.match}</span>}
-              </span>
+          {GROUPS.filter((group) => rows.some((row) => row.group === group)).map((group) => (
+            <li key={group} role="presentation">
+              <p className="palette-group" aria-hidden="true">
+                {group === "chats" && found === null ? t("search.recent") : t(`palette.${group}`)}
+              </p>
+              <ul role="presentation">
+                {rows.map((row, i) => {
+                  if (row.group !== group) return null;
+                  const Icon = ICONS[row.group];
+                  return (
+                    <li
+                      key={row.id}
+                      id={optionId(row)}
+                      role="option"
+                      aria-selected={i === active}
+                      className={i === active ? "active" : undefined}
+                      onMouseMove={() => setActive(i)}
+                      onClick={() => run(row)}
+                    >
+                      <Icon size={15} aria-hidden="true" />
+                      <span className="chat-search-text">
+                        <span className="chat-search-row-head">
+                          <span className="chat-search-name">{row.label}</span>
+                        </span>
+                        {row.detail && <span className="chat-search-match">{row.detail}</span>}
+                      </span>
+                      {row.keys && <kbd>{row.keys}</kbd>}
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           ))}
         </ul>

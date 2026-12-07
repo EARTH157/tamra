@@ -239,8 +239,8 @@ describe("App", () => {
     view = await mount(<App />);
     const event = await ctrl("KeyK", "า"); // the K key on a Thai layout
     expect(event.defaultPrevented).toBe(true);
-    expect(dialog()?.querySelector("h2")?.textContent).toBe("Search chats");
-    const names = () => [...document.querySelectorAll(".chat-search-name")].map((el) => el.textContent);
+    expect(dialog()?.querySelector("h2")?.textContent).toBe("Search");
+    const names = () => [...document.querySelectorAll(".chat-search-results > li:first-child .chat-search-name")].map((el) => el.textContent);
     expect(names()).toEqual(["Lease length", "Leave policy"]); // recent first, before typing
     const input = document.querySelector<HTMLInputElement>(".chat-search-field input");
     await typeInto(input, "rent");
@@ -252,10 +252,31 @@ describe("App", () => {
     expect(document.querySelector(".chat-search-match")?.textContent).toBe(
       "…the monthly rent is 18,500 baht…",
     );
-    expect(document.querySelector(".chat-search-project")?.textContent).toBe("Contracts");
     await press(input, "Enter");
     expect(dialog()).toBeNull();
     expect(calls.map((call) => call.key)).toContain("GET /api/chats/5");
+  });
+
+  it("opens Settings on the AI model tab with Ctrl+, even while nothing else can start", async () => {
+    withChats();
+    view = await mount(<App />);
+    expect((await ctrl("Comma", ",")).defaultPrevented).toBe(true);
+    expect(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("AI model");
+  });
+
+  it("finds a setting in the palette and opens it", async () => {
+    withChats({ "GET /api/chats/search?q=style": () => json({ chats: [] }) });
+    view = await mount(<App />);
+    await ctrl("KeyK", "k");
+    const input = document.querySelector<HTMLInputElement>(".chat-search-field input");
+    await typeInto(input, "style");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    await settle();
+    await press(input, "Enter");
+    expect(dialog()).toBeNull();
+    expect(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Style");
   });
 
   it("starts a new chat with Ctrl+N, and leaves plain keys alone", async () => {
