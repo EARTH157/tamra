@@ -3948,6 +3948,19 @@ kbd {
   .cite:hover {
     transform: translateY(-1px);
   }
+
+  /* Chat and settings switches cross-fade the main area; the sidebar stays put */
+  .main {
+    view-transition-name: main;
+  }
+
+  ::view-transition-old(main) {
+    animation: vt-out var(--dur-base) var(--ease-in) both;
+  }
+
+  ::view-transition-new(main) {
+    animation: vt-in var(--dur-slow) var(--ease-out) both;
+  }
 }
 
 @keyframes fade-in {
@@ -4010,5 +4023,19 @@ kbd {
   }
   to {
     transform: translateX(100%);
+  }
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }

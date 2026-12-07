@@ -31,6 +31,7 @@ import { useProjects } from "./projects";
 import SettingsPage from "./SettingsPage";
 import { useSettings } from "./settings";
 import Setup from "./Setup";
+import { transition } from "./motion";
 import Splitter from "./Splitter";
 import type { Chat, SavedHighlight, SettingsTab } from "./types";
 import Welcome from "./Welcome";
@@ -137,11 +138,13 @@ export default function App() {
   }
 
   function selectChat(id: number) {
-    setProblem(null);
-    setActiveId(id);
-    const home = chats.find((chat) => chat.id === id)?.project_id;
-    if (home != null) setProjectId(home);
-    setView("chat");
+    transition(() => {
+      setProblem(null);
+      setActiveId(id);
+      const home = chats.find((chat) => chat.id === id)?.project_id;
+      if (home != null) setProjectId(home);
+      setView("chat");
+    });
   }
 
   function newChat() {
@@ -263,8 +266,10 @@ export default function App() {
   }
 
   function openSettings(tab: SettingsTab) {
-    setSettingsTab(tab);
-    setView("settings");
+    transition(() => {
+      setSettingsTab(tab);
+      setView("settings");
+    });
   }
 
   /** Every chat was deleted from Settings: reload the list and leave the open chat. */
@@ -410,7 +415,7 @@ export default function App() {
           type="button"
           className="sidebar-settings"
           aria-current={view === "settings" ? "page" : undefined}
-          onClick={() => (view === "settings" ? setView("chat") : openSettings("general"))}
+          onClick={() => (view === "settings" ? transition(() => setView("chat")) : openSettings("general"))}
         >
           <SlidersHorizontal size={16} />
           {t("settings.open")}
@@ -482,7 +487,7 @@ export default function App() {
         {view === "settings" && (
           <SettingsPage
             tab={settingsTab}
-            onTabChange={setSettingsTab}
+            onTabChange={(tab) => transition(() => setSettingsTab(tab))}
             chatCount={chats.length}
             busy={busy}
             onChatsDeleted={chatsDeleted}
