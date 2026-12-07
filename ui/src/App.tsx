@@ -19,6 +19,7 @@ import {
 import { api } from "./api";
 import { projectErrorText } from "./apiErrors";
 import ChatSearch from "./ChatSearch";
+import { dialogOpen } from "./focus";
 import type { PaletteItem } from "./palette";
 import ChatView, { type Reveal } from "./ChatView";
 import ConfirmDialog from "./ConfirmDialog";
@@ -326,7 +327,7 @@ export default function App() {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     if (event.code !== "KeyK" && event.code !== "KeyN" && event.code !== "Comma") return;
     event.preventDefault(); // Ctrl+N would open a new window
-    if (dialog || deleting || searching) return;
+    if (dialog || deleting || searching || dialogOpen()) return;
     if (event.code === "Comma") return openSettings("model"); // also while an answer is written
     if (busy || !projects?.length) return;
     if (event.code === "KeyK") setSearching(true);

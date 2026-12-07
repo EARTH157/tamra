@@ -13,7 +13,7 @@ export const en = {
   "search.title": "Search",
   "search.placeholder": "Search chats, projects, settings, and actions…",
   "search.recent": "Recent chats",
-  "search.none": "No chat mentions “{query}”.",
+  "search.none": "Nothing matches “{query}”.",
   "search.failed": "Could not search. Check that Tamra is running, then type again.",
   "search.keys": "↑ ↓ to move · Enter to open · Esc to close",
   "palette.chats": "Chats",

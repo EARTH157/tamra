@@ -9,7 +9,7 @@ import CitePreview from "./CitePreview";
 import Composer from "./Composer";
 import { type ContextUse, contextUse, savedContextUse } from "./ContextMeter";
 import DocumentViewer from "./DocumentViewer";
-import { focusComposer } from "./focus";
+import { dialogOpen, focusComposer } from "./focus";
 import { useT } from "./i18n";
 import logo from "./logo.svg";
 import { canThink, useModels } from "./models";
@@ -561,8 +561,8 @@ export default function ChatView({
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.code !== "KeyL" && event.code !== "Backslash") return;
-      if (document.querySelector('[role="dialog"]')) return;
       event.preventDefault();
+      if (dialogOpen()) return;
       if (event.code === "KeyL") focusComposer();
       else toggleSources.current();
     }

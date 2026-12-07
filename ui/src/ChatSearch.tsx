@@ -22,6 +22,7 @@ type Props = {
   onClose: () => void;
 };
 
+const optionId = (row: PaletteItem) => `palette-${row.id.replace(/[^\w-]/g, "-")}`;
 const SETTINGS_TABS: SettingsTab[] = ["model", "general", "style"];
 const ICONS = { chats: MessageSquare, projects: Folder, settings: SlidersHorizontal, actions: Zap };
 
@@ -84,6 +85,11 @@ export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onO
   // The core already searched the chats (titles and messages); the rest is matched here.
   const rows = [...chatItems, ...rankItems(wanted, others)];
   useEffect(() => setActive(0), [found, wanted]);
+  const activeId = rows[active] ? optionId(rows[active]) : undefined;
+  useEffect(() => {
+    // jsdom has no scrollIntoView
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
 
   function run(row: PaletteItem | undefined) {
     if (!row) return;
@@ -102,8 +108,6 @@ export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onO
     }
   }
 
-  const optionId = (row: PaletteItem) => `palette-${row.id.replace(/[^\w-]/g, "-")}`;
-
   return (
     <Modal labelledBy="chat-search-title" onClose={onClose}>
       <h2 id="chat-search-title" className="chat-search-title">
@@ -117,7 +121,7 @@ export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onO
           role="combobox"
           aria-expanded="true"
           aria-controls="chat-search-results"
-          aria-activedescendant={rows[active] ? optionId(rows[active]) : undefined}
+          aria-activedescendant={activeId}
           aria-label={t("search.title")}
           placeholder={t("search.placeholder")}
           value={query}
@@ -132,8 +136,8 @@ export default function ChatSearch({ chats, projects, onOpen, onOpenProject, onO
       ) : (
         <ul id="chat-search-results" className="chat-search-results" role="listbox" aria-label={t("search.title")}>
           {GROUPS.filter((group) => rows.some((row) => row.group === group)).map((group) => (
-            <li key={group} role="presentation">
-              <p className="palette-group" aria-hidden="true">
+            <li key={group} role="group" aria-labelledby={`palette-group-${group}`}>
+              <p id={`palette-group-${group}`} className="palette-group">
                 {group === "chats" && found === null ? t("search.recent") : t(`palette.${group}`)}
               </p>
               <ul role="presentation">

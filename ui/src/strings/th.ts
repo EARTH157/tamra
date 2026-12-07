@@ -14,7 +14,7 @@ export const th: Record<TranslationKey, string> = {
   "search.title": "ค้นหา",
   "search.placeholder": "ค้นหาแชท โปรเจกต์ การตั้งค่า และคำสั่ง…",
   "search.recent": "แชทล่าสุด",
-  "search.none": "ไม่มีแชทที่พูดถึง “{query}”",
+  "search.none": "ไม่พบ “{query}”",
   "search.failed": "ค้นหาไม่ได้ ตรวจว่า Tamra เปิดอยู่ แล้วลองพิมพ์อีกครั้ง",
   "search.keys": "↑ ↓ เลื่อน · Enter เปิด · Esc ปิด",
   "palette.chats": "แชท",

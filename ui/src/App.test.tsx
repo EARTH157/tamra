@@ -279,6 +279,17 @@ describe("App", () => {
     expect(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Style");
   });
 
+  it("ignores shortcuts while a dialog the app does not track is open", async () => {
+    withChats();
+    view = await mount(<App />);
+    const stub = document.createElement("div");
+    stub.setAttribute("role", "dialog");
+    document.body.appendChild(stub);
+    await ctrl("KeyK", "k");
+    stub.remove();
+    expect(document.querySelector(".chat-search-field")).toBeNull();
+  });
+
   it("starts a new chat with Ctrl+N, and leaves plain keys alone", async () => {
     withChats({ "GET /api/chats/3": () => json({ ...lease, messages: [], context: null }) });
     view = await mount(<App />);
