@@ -46,13 +46,13 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const ACCENTS = ["green", "blue", "orange", "purple", "slate"];
+const ACCENTS = ["rust", "green", "blue", "purple", "slate"];
 const MIN = 4.5;
 
 describe("theme tokens", () => {
   it("define every accent in both themes", () => {
     const rules = rootRules();
-    for (const accent of ACCENTS.filter((a) => a !== "green")) {
+    for (const accent of ACCENTS.filter((a) => a !== "rust")) {
       expect(rules.has(`:root[data-accent="${accent}"]`), accent).toBe(true);
       expect(rules.has(`:root[data-theme="dark"][data-accent="${accent}"]`), accent).toBe(true);
     }
@@ -61,22 +61,23 @@ describe("theme tokens", () => {
 
   it("keep the colours sampled from the Style frame", () => {
     const fills = ACCENTS.map((accent) => effective("light", accent)["--primary"]);
-    expect(fills).toEqual(["#0f5c56", "#2b3fd1", "#a8502a", "#7a3e8e", "#3f4a5a"]);
-    const dark = effective("dark", "green");
-    expect(dark["--bg"]).toBe("#1c1b19");
-    expect(dark["--sidebar"]).toBe("#262421");
-    expect(dark["--primary-soft"]).toBe("#1f4a45");
+    expect(fills).toEqual(["#b7410e", "#0f5c56", "#2b3fd1", "#7a3e8e", "#3f4a5a"]);
+    const dark = effective("dark", "rust");
+    expect(dark["--bg"]).toBe("#151413");
+    expect(dark["--sidebar"]).toBe("#1d1b19");
+    expect(dark["--primary-soft"]).toBe("#3a2a22");
+    expect(effective("dark", "green")["--primary-soft"]).toBe("#1f4a45");
   });
 
-  it("keep the highlight sampled from the answer-with-source frame", () => {
-    const light = effective("light", "green");
-    expect(light["--highlight"]).toBe("#fbe7a1");
-    expect(light["--highlight-edge"]).toBe("#e9b824");
+  it("use the rust highlight", () => {
+    const light = effective("light", "rust");
+    expect(light["--highlight"]).toBe("#f9d9b8");
+    expect(light["--highlight-edge"]).toBe("#b7410e");
   });
 
   for (const theme of ["light", "dark"] as const) {
     it(`keep text on the highlight readable: ${theme}`, () => {
-      const t = effective(theme, "green");
+      const t = effective(theme, "rust");
       expect(t["--highlight"], "highlight token").toMatch(/^#[0-9a-f]{6}$/);
       expect(t["--highlight-edge"], "edge token").toMatch(/^#[0-9a-f]{6}$/);
       expect(contrast(t["--text"], t["--highlight"])).toBeGreaterThanOrEqual(MIN);
@@ -102,8 +103,20 @@ describe("theme tokens", () => {
     }
   }
 
+  for (const theme of ["light", "dark"] as const) {
+    for (const accent of ACCENTS) {
+      it(`keep the sidebar readable: ${theme} ${accent}`, () => {
+        const t = effective(theme, accent);
+        for (const fg of ["--rail-text", "--rail-muted", "--rail-ink"]) {
+          expect(t[fg], fg).toMatch(/^#[0-9a-f]{6}$/);
+          expect(contrast(t[fg], t["--rail"]), `${fg} on rail`).toBeGreaterThanOrEqual(MIN);
+        }
+      });
+    }
+  }
+
   it("keep the dark palette's text, errors and warnings readable", () => {
-    const t = effective("dark", "green");
+    const t = effective("dark", "rust");
     for (const ground of ["--bg", "--sidebar", "--surface"]) {
       expect(contrast(t["--text"], t[ground]), `text on ${ground}`).toBeGreaterThanOrEqual(MIN);
       expect(contrast(t["--muted"], t[ground]), `muted on ${ground}`).toBeGreaterThanOrEqual(MIN);
