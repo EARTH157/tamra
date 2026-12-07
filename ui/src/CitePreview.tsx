@@ -5,8 +5,8 @@ const ROOM_BELOW = 200; // about the tallest preview
 
 /** A passage on one line, cut at `max` characters with an ellipsis. */
 export function excerpt(text: string, max = PREVIEW_CHARS): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+  const chars = Array.from(text.replace(/\s+/g, " ").trim()); // by code point: no split surrogate pair
+  return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
 }
 
 type Props = {

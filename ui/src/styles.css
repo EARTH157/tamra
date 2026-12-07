@@ -3861,8 +3861,12 @@ kbd {
 mark.answer-backed {
   background: none;
   color: inherit;
-  text-decoration: underline 2px var(--primary-soft-hover);
+  text-decoration: underline 2px color-mix(in srgb, var(--primary) 55%, transparent);
   text-underline-offset: 4px;
+}
+
+:root[data-theme="dark"] mark.answer-backed {
+  text-decoration-color: color-mix(in srgb, var(--primary-ink) 60%, transparent);
 }
 
 /* Motion ----------------------------------------------------------------------------------- */

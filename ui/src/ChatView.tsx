@@ -929,9 +929,22 @@ function Answer({
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   useEffect(() => {
     if (!preview) return;
-    const escape = (event: KeyboardEvent) => event.key === "Escape" && setPreview(null);
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
+    const close = () => setPreview(null);
+    // Capture, so Esc closing the preview does not also reach other Esc handlers.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      close();
+    };
+    document.addEventListener("keydown", escape, true);
+    // The card is fixed to where the chip was: any scroll (capture: the message list) or resize closes it.
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", escape, true);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [preview]);
   const previewed = preview ? sourceOf(sources, preview.n) : null;
   const backed = preview && previewed ? sentenceBefore(text, preview.index) : null;
@@ -992,8 +1005,8 @@ function Answer({
         text={text}
         sourceCount={sources.length}
         active={active}
-        highlight={backed ?? highlight}
-        highlightClass={backed ? "answer-backed" : undefined}
+        highlight={highlight ?? backed}
+        highlightClass={highlight ? undefined : backed ? "answer-backed" : undefined}
         previewing={preview?.n}
         onCiteHover={hoverCite}
         onCite={(n, index) => {

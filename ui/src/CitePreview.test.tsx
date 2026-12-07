@@ -15,6 +15,12 @@ describe("excerpt", () => {
     expect(excerpt("Either party\n may end   it.")).toBe("Either party may end it.");
   });
 
+  it("never splits a surrogate pair", () => {
+    const cut = excerpt("😀".repeat(300));
+    expect(Array.from(cut)).toHaveLength(PREVIEW_CHARS);
+    expect(cut).toBe(`${"😀".repeat(PREVIEW_CHARS - 1)}…`);
+  });
+
   it("cuts a long passage with an ellipsis", () => {
     const cut = excerpt("word ".repeat(200));
     expect(cut.length).toBeLessThanOrEqual(PREVIEW_CHARS);
