@@ -106,6 +106,7 @@ describe("App", () => {
   it("keeps the guide after the project is made, until the first question is asked", async () => {
     let list: (typeof contracts)[] = [];
     mockFetch({
+      "GET /api/settings": () => json(saved()),
       "GET /api/projects": () => json({ projects: list }),
       "POST /api/projects": () => {
         list = [contracts];
@@ -115,7 +116,11 @@ describe("App", () => {
       "GET /api/highlights": () => json({ highlights: [] }),
       "GET /api/models": () => json(modelsInfo()),
     });
-    view = await mount(<App />);
+    view = await mount(
+      <SettingsProvider>
+        <App />
+      </SettingsProvider>,
+    );
     expect(view.container.textContent).toContain("Add your first project");
     await click(buttonByText(view.container, "Choose a folder"));
     await typeInto(dialog()?.querySelector('input[aria-label="Folder path"]') ?? null, "C:/c");

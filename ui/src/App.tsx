@@ -146,6 +146,7 @@ export default function App() {
 
   function selectChat(id: number) {
     transition(() => {
+      setOnboarding(false);
       setProblem(null);
       setActiveId(id);
       const home = chats.find((chat) => chat.id === id)?.project_id;
@@ -155,6 +156,7 @@ export default function App() {
   }
 
   function newChat() {
+    setOnboarding(false);
     setProblem(null);
     // The current project already follows the open chat, or the project opened in the tree since
     // (which wins); with neither, the first project is only a default.
@@ -493,6 +495,7 @@ export default function App() {
               project={projects[0] ?? null}
               onChoose={() => setDialog({ kind: "newProject" })}
               onOpenSettings={openSettings}
+              onLeave={() => transition(() => setOnboarding(false))}
               onDone={() => {
                 transition(() => setOnboarding(false));
                 requestAnimationFrame(() => focusComposer());

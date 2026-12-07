@@ -4185,3 +4185,7 @@ mark.answer-backed {
   color: var(--muted);
   font-size: 13px;
 }
+
+.first-run-rail li svg {
+  color: var(--primary-ink);
+}

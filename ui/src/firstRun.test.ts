@@ -31,8 +31,8 @@ describe("firstRunStep", () => {
     expect(firstRunStep(project, noModel, { mode: "api", api_key_set: true })).toBe("ready");
   });
 
-  it("does not decide the model step before the models are known", () => {
-    expect(firstRunStep(project, null, local)).toBe("ready");
+  it("is not ready before the models are known", () => {
+    expect(firstRunStep(project, null, local)).toBe("indexing");
   });
 });
 
@@ -48,5 +48,11 @@ describe("nextDownload", () => {
     expect(nextDownload(both)?.id).toBe("bge-m3-int8");
     expect(nextDownload(noModel)?.id).toBe("qwen3-4b");
     expect(nextDownload(modelsInfo())).toBeNull();
+  });
+
+  it("never offers a chat model for a cloud API", () => {
+    const api = { mode: "api" as const };
+    expect(nextDownload(noModel, api.mode)).toBeNull();
+    expect(nextDownload(modelsInfo({ ...noModel, embedding: embeddingModel({ installed: false }) }), api.mode)?.id).toBe("bge-m3-int8");
   });
 });

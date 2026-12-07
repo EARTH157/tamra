@@ -70,6 +70,9 @@ export const th: Record<TranslationKey, string> = {
   "welcome.indexText": "พร้อมแล้ว {indexed} จาก {total} ไฟล์",
   "welcome.readyTitle": "เอกสารของคุณพร้อมแล้ว",
   "welcome.askFirst": "ถามคำถามแรก",
+  "welcome.skip": "ข้ามไปก่อน",
+  "welcome.addKey": "ใส่คีย์ API ของคุณ",
+  "welcome.stepDone": "เสร็จแล้ว",
 
   "deleteChat.title": "ลบแชทนี้หรือไม่",
   "deleteChat.text": "“{title}” จะถูกลบออกจากคอมพิวเตอร์เครื่องนี้ เอกสารของคุณจะไม่ถูกแก้ไข",

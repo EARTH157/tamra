@@ -22,19 +22,24 @@ export function recommended(models: ModelsInfo): LocalModel | null {
   );
 }
 
-/** What to download next: the search model first, then the recommended AI model; null if none. */
-export function nextDownload(models: ModelsInfo): ModelStatus | null {
+/**
+ * What to download next: the search model first, then the recommended AI model; null if none.
+ * With a cloud API only the search model is ever offered.
+ */
+export function nextDownload(models: ModelsInfo, mode: Settings["mode"] = "local"): ModelStatus | null {
   if (!models.embedding.installed) return models.embedding;
+  if (mode === "api") return null;
   const { entry, imported } = activeLocal(models);
   if (imported || entry?.installed) return null;
   const pick = recommended(models);
   return pick && !pick.installed ? pick : null;
 }
 
-/** Where the first-run guide is. Without the models list yet, the model step is not shown. */
+/** Where the first-run guide is. Until the models list is known it is never "ready". */
 export function firstRunStep(project: Project | null, models: ModelsInfo | null, settings: ModeAndKey): FirstRunStep {
   if (!project) return "folder";
-  if (models && !modelReady(models, settings)) return "model";
+  if (!models) return "indexing";
+  if (!modelReady(models, settings)) return "model";
   const { pending, indexing } = project.index.counts;
   return pending + indexing > 0 || project.index.current !== null ? "indexing" : "ready";
 }

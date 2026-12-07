@@ -69,6 +69,9 @@ export const en = {
   "welcome.indexText": "{indexed} of {total} files ready",
   "welcome.readyTitle": "Your documents are ready",
   "welcome.askFirst": "Ask your first question",
+  "welcome.skip": "Skip for now",
+  "welcome.addKey": "Add your API key",
+  "welcome.stepDone": "done",
 
   "deleteChat.title": "Delete this chat?",
   "deleteChat.text":
