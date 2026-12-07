@@ -42,10 +42,17 @@ the component that already owns it.
 | `--surface` | `#ffffff` | Cards, composer, dialogs |
 | `--text` | `#221c18` | Body text |
 | `--border` | `#e8ddd2` | Hairlines |
-| `--sidebar` | `#2a2522` | Charcoal sidebar |
-| `--sidebar-text` | `#e9e1d9` | Sidebar text (new) |
-| `--sidebar-muted` | `#b3a79c` | Sidebar secondary text (new) |
-| `--sidebar-active` | `--primary` with `--on-primary` text | Active chat/project row (new) |
+| `--sidebar` | `#f3ebe3` | The secondary warm surface it is today (source panel, viewer stage, search results) |
+| `--rail` | `#2a2522` | Charcoal app sidebar (new) |
+| `--rail-text` | `#e9e1d9` | Sidebar text (new) |
+| `--rail-muted` | `#b3a79c` | Sidebar secondary text (new) |
+| `--rail-ink` | per accent, the accent's light tone (rust `#f2a77e`) | Accent icons and links in the sidebar (new) |
+
+The sidebar re-scopes the shared tokens (`--text`, `--muted`, `--border`, `--surface`,
+`--row-hover`, `--primary-ink`) to its rail values, so everything inside it recolors without
+per-component rules. The active chat row is `--primary` with `--on-primary` text. Menus,
+dialogs and tooltips opened from inside the sidebar reset those tokens to the page values
+(kept on `:root` as `--base-*` copies), so they look the same as everywhere else.
 
 The remaining light tokens (`--muted`, `--faint`, `--border-strong`, `--track`,
 `--row-hover`, warning and error colors) are re-derived to sit on the warmer background.
@@ -65,9 +72,11 @@ Every text pair must meet 4.5:1.
 
 ### Dark theme
 
-`--bg` `#151413`, `--sidebar` `#1d1b19`, `--surface` `#211f1c`, `--border` `#2c2926`,
-`--text` `#ece6df`, `--muted` `#8f877e`; rust fill `#d0602a`, ink `#f2a77e`, soft
-`#3a2a22`, highlight `#5a4214`. The other accents keep their current dark values.
+`--bg` `#151413`, `--rail` and `--sidebar` `#1d1b19` (a step lighter than the page),
+`--surface` `#211f1c`, `--border` `#2c2926`, `--text` `#ece6df`, `--muted` `#8f877e`; rust
+fill `#b7410e` (the mockup's `#d0602a` fails 4.5:1 under white text), hover `#c24f1d`, ink
+`#f2a77e`, soft `#3a2a22`, highlight `#5a4214`. The other accents keep their current dark
+values.
 
 ### Type
 
@@ -83,7 +92,7 @@ Every text pair must meet 4.5:1.
 
 ### Tests
 
-`theme.test.ts` gains the new pairs: the sidebar text on `--sidebar`, the rust accent
+`theme.test.ts` gains the new pairs: `--rail-text`, `--rail-muted` and `--rail-ink` on `--rail`, the rust accent
 pairs in both themes, and the highlight against `--text`. Every accent passes 4.5:1.
 
 ## 2. Motion system
@@ -108,19 +117,21 @@ Only `transform` and `opacity` are animated.
 | Sent question | Rises 10px and fades in, `--ease-spring`, `--dur-slow` |
 | Streaming answer | The last block has a short gradient mask at its trailing edge, so new text fades in. Finished blocks do not re-animate. No per-word wrapper elements, so selection and attribution offsets stay exact. |
 | Citation chip | Scales 0→1 on `--ease-spring` when it first appears. Lifts 1px on hover. |
-| Source panel | Slides in from the right (View Transition). The cited passage's highlight flashes once. |
+| Source panel | Pops in on `--ease-spring` (the existing `source-pop`, retuned). |
 | Chat switch, settings tab switch | Cross-fade plus 6px slide (View Transition) |
-| Dialogs, menus, toasts | Enter with a pop. Exit with a fade and scale through `useExit`. |
+| Dialogs and menus | Enter with a pop. Exit with a fade and scale through `useExitGhost`. |
 | New chats, files, projects in lists | Stagger 30ms, at most 8 items |
 | Indexing progress | Width eases to each value. A slow shimmer runs while work is in progress. |
 | Buttons | Press scale 0.97, hover tint, `--dur-fast` |
 
-### `useExit`
+### `useExitGhost`
 
-A hook in a new `ui/src/motion.ts`. It returns `[mounted, state]` for a `open` boolean.
-When `open` turns false it sets `data-state="closing"` and unmounts on `animationend`.
-A 500ms timeout is the fallback if the event never arrives. Under reduced motion it
-unmounts at once. Used by `Modal`, `PopMenu`, `RowMenu` and toasts.
+A hook in a new `ui/src/motion.ts`. Dialogs and menus are unmounted by their parents the
+moment they close, so the hook animates a copy instead: when the element unmounts, an inert,
+`aria-hidden` clone with `data-state="closing"` is put where it was (or on `<body>`; dialogs
+and menus are `position: fixed`) and removed on `animationend`, with a 500ms fallback. It
+does nothing under reduced motion, and nothing for React StrictMode's simulated unmount
+(the node is still connected). Used by `Modal`, `PopMenu` and `RowMenu`. No parent changes.
 
 The same module exports `transition(update)`. It wraps `document.startViewTransition`
 and calls `update()` directly when the API is missing or reduced motion is on.
@@ -129,7 +140,7 @@ and calls `update()` directly when the API is missing or reduced motion is on.
 
 - All keyframes stay inside `@media (prefers-reduced-motion: no-preference)`.
 - With Windows "Animation effects" off, every element renders in its final state.
-- View Transitions and `useExit` are skipped, as described above.
+- View Transitions and `useExitGhost` are skipped, as described above.
 
 ## 3. Usability
 
@@ -153,13 +164,14 @@ project exists.
 ### 3.2 Citations
 
 - **Preview:** hovering or focusing a `[n]` chip shows a popover after 300ms. It holds
-  the file name and page (Plex Mono) and the passage excerpt with the cited quote
-  highlighted, from the sources already loaded with the message. Esc closes it. It stays
-  open while the pointer is over it.
+  the file name and page (Plex Mono) and the first 280 characters of the passage, from the
+  sources already loaded with the message. (Marking the exact quote would need an
+  attribution call per hover; the click does that already.) Esc closes it. It stays open
+  while the pointer is over it.
 - **Backed sentence:** while the preview is open, the sentence ending at that chip gets a
   soft rust underline. The sentence is found with the same citation segments
   `citations.ts` already produces.
-- **Click / Enter:** opens the source panel as today, plus the highlight flash.
+- **Click / Enter:** opens the source panel as today.
 - Chips are reachable with Tab, as now.
 
 ### 3.3 Command palette and shortcuts
@@ -168,9 +180,11 @@ project exists.
 
 - **Chats** (existing search)
 - **Projects**
-- **Files** of the current project
 - **Settings** tabs
 - **Actions:** New chat, New project, Switch theme
+
+(A Files group was dropped: the core has no route that lists a project's files, and this
+spec makes no core changes.)
 
 Matching is case-insensitive subsequence matching, best match first, at most 8 per group.
 Arrow keys move and Enter runs. Each result shows its shortcut, if it has one.
@@ -183,15 +197,15 @@ Arrow keys move and Enter runs. Each result shows its shortcut, if it has one.
 | Ctrl+\ | Toggle the source panel |
 | Ctrl+, | Open Settings |
 
-Shortcuts are matched on `event.code`, so other keyboard layouts (Thai) work. They follow
-the existing guard: no shortcut fires while a dialog is open or an answer is being written,
-except Ctrl+L and Ctrl+\, which also work while an answer streams.
+Shortcuts are matched on `event.code`, so other keyboard layouts (Thai) work. None fires
+while a dialog is open. Ctrl+K and Ctrl+N also wait while an answer is being written;
+Ctrl+L, Ctrl+\ and Ctrl+, work then too.
 
 ### 3.4 Settings
 
 - **AI model** becomes the first tab and the default one.
-- At the top of AI model: the Local / Cloud choice, then one "Your model" card (the
-  installed or recommended model, with download state).
+- At the top of AI model: the Local / Cloud choice, then the local model list (or the
+  cloud form), as today.
 - **Advanced** (collapsed): search model, result ranking, OCR, context window, import
   model file. Its open state is kept in `localStorage`.
 - **General** and **Style** keep their controls, grouped into titled cards.
@@ -205,7 +219,7 @@ written alongside the English, not machine-translated afterwards.
 ## Testing
 
 - **Vitest:**
-  - `useExit` (closing state, unmount on `animationend`, immediate under reduced motion)
+  - `useExitGhost` (ghost with closing state, removed on `animationend`, none under reduced motion or StrictMode)
   - `transition` fallback
   - palette matching and grouping
   - shortcuts by `event.code`, including the guard
