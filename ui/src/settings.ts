@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   api_base_url: "",
   language: "en",
   theme: "light",
-  accent: "green",
+  accent: "rust",
   text_size: "default",
   spacing: "comfortable",
   ask_before_delete: true,

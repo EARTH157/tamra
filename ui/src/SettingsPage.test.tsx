@@ -1249,18 +1249,18 @@ describe("Style tab", () => {
     const { calls } = await mountPage({ tab: "style" });
     await click(radio("Dark"));
     await click(radio("Match Windows"));
-    await click(radio("Orange"));
+    await click(radio("Rust"));
     await click(radio("Small"));
     await click(radio("Compact"));
     const puts = calls.filter((c) => c.key === "PUT /api/settings").map((c) => c.body);
     expect(puts).toEqual([
       { theme: "dark" },
       { theme: "system" },
-      { accent: "orange" },
+      { accent: "rust" },
       { text_size: "small" },
       { spacing: "compact" },
     ]);
-    expect(document.documentElement.dataset.accent).toBe("orange");
+    expect(document.documentElement.dataset.accent).toBe("rust");
     expect(document.documentElement.dataset.spacing).toBe("compact");
   });
 

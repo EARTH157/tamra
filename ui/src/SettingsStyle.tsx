@@ -5,7 +5,7 @@ import { RadioMark, Row, Section, Segmented } from "./SettingsControls";
 import type { Accent, SettingsChanges, ThemeSetting } from "./types";
 
 const THEMES: ThemeSetting[] = ["light", "dark", "system"];
-const ACCENTS: Accent[] = ["green", "blue", "orange", "purple", "slate"];
+const ACCENTS: Accent[] = ["rust", "green", "blue", "purple", "slate"];
 
 /** One half of a theme preview: a miniature of the app in the light or the dark palette. */
 function Half({ look, sidebar }: { look: "light" | "dark"; sidebar: boolean }) {

@@ -214,7 +214,7 @@ def test_get_settings_has_every_setting_and_the_key_state(env):
         "api_base_url": "",
         "language": "en",
         "theme": "light",
-        "accent": "green",
+        "accent": "rust",
         "text_size": "default",
         "spacing": "comfortable",
         "ask_before_delete": True,

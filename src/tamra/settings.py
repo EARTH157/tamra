@@ -14,7 +14,7 @@ Mode = Literal["local", "api"]
 ApiProvider = Literal["anthropic", "openai"]
 Language = Literal["en", "th"]
 Theme = Literal["light", "dark", "system"]
-Accent = Literal["green", "blue", "orange", "purple", "slate"]
+Accent = Literal["rust", "green", "blue", "purple", "slate"]
 TextSize = Literal["small", "default", "large"]
 Spacing = Literal["comfortable", "compact"]
 Paper = Literal["a4", "letter"]
@@ -52,7 +52,7 @@ class Settings:
     api_base_url: str = ""
     language: Language = "en"
     theme: Theme = "light"
-    accent: Accent = "green"
+    accent: Accent = "rust"
     text_size: TextSize = "default"
     spacing: Spacing = "comfortable"
     ask_before_delete: bool = True
@@ -73,7 +73,7 @@ _CHOICES: dict[str, tuple[str, ...]] = {
     "api_provider": ("anthropic", "openai"),
     "language": ("en", "th"),
     "theme": ("light", "dark", "system"),
-    "accent": ("green", "blue", "orange", "purple", "slate"),
+    "accent": ("rust", "green", "blue", "purple", "slate"),
     "text_size": ("small", "default", "large"),
     "spacing": ("comfortable", "compact"),
     "export_paper": ("a4", "letter"),
@@ -152,6 +152,8 @@ _FIELDS = tuple(f.name for f in dataclasses.fields(Settings))
 def load_settings(store: Store) -> Settings:
     """The stored settings; unknown keys are ignored and invalid values fall back to defaults."""
     stored = store.all_settings()
+    if stored.get("accent") == "orange":
+        stored = {**stored, "accent": "rust"}  # "orange" was renamed "rust" in the Rust redesign
     valid = {k: v for k, v in stored.items() if k in _FIELDS and _is_valid(k, v)}
     if "linked_models" in valid:
         valid["linked_models"] = tuple(valid["linked_models"])  # stored as a JSON list

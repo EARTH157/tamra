@@ -23,7 +23,7 @@ def test_defaults_come_back_when_nothing_is_stored(store):
     assert settings.api_base_url == ""
     assert settings.language == "en"
     assert settings.theme == "light"
-    assert settings.accent == "green"
+    assert settings.accent == "rust"
     assert settings.text_size == "default"
     assert settings.spacing == "comfortable"
     assert settings.ask_before_delete is True
@@ -67,9 +67,9 @@ def test_every_field_round_trips(store):
 
 def test_a_partial_change_keeps_the_other_fields(store):
     save_settings(store, {"theme": "dark", "accent": "blue"})
-    saved = save_settings(store, {"accent": "orange"})
+    saved = save_settings(store, {"accent": "rust"})
     assert saved.theme == "dark"
-    assert saved.accent == "orange"
+    assert saved.accent == "rust"
     assert load_settings(store).theme == "dark"
 
 
@@ -129,7 +129,7 @@ def test_invalid_stored_values_fall_back_to_defaults(store):
     )
     settings = load_settings(store)
     assert settings.mode == "local"
-    assert settings.accent == "green"
+    assert settings.accent == "rust"
     assert settings.ask_before_delete is True
     assert settings.theme == "dark"
 
@@ -227,3 +227,17 @@ def test_mcp_enabled_must_be_a_bool(store):
 def test_export_settings_are_checked(store, field, value):
     with pytest.raises(ValueError, match=field):
         save_settings(store, {field: value})
+
+
+def test_rust_is_the_default_accent(store):
+    assert load_settings(store).accent == "rust"
+
+
+def test_a_stored_orange_accent_loads_as_rust(store):
+    store.set_settings({"accent": "orange"})  # saved before the Rust redesign
+    assert load_settings(store).accent == "rust"
+
+
+def test_orange_is_no_longer_a_valid_accent(store):
+    with pytest.raises(ValueError, match="accent"):
+        save_settings(store, {"accent": "orange"})

@@ -440,7 +440,7 @@ export const en = {
   "settings.accentHint": "Used for buttons, links, and citation markers.",
   "settings.accent.green": "Green",
   "settings.accent.blue": "Blue",
-  "settings.accent.orange": "Orange",
+  "settings.accent.rust": "Rust",
   "settings.accent.purple": "Purple",
   "settings.accent.slate": "Slate",
   "settings.textSize": "Text size",

@@ -255,7 +255,7 @@ export type SettingsTab = "general" | "model" | "style";
 export type Mode = "local" | "api";
 export type ApiProvider = "anthropic" | "openai";
 export type ThemeSetting = "light" | "dark" | "system";
-export type Accent = "green" | "blue" | "orange" | "purple" | "slate";
+export type Accent = "rust" | "green" | "blue" | "purple" | "slate";
 export type TextSize = "small" | "default" | "large";
 export type Spacing = "comfortable" | "compact";
 

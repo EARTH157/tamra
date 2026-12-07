@@ -436,7 +436,7 @@ export const th: Record<TranslationKey, string> = {
   "settings.accentHint": "ใช้กับปุ่ม ลิงก์ และเครื่องหมายอ้างอิง",
   "settings.accent.green": "เขียว",
   "settings.accent.blue": "น้ำเงิน",
-  "settings.accent.orange": "ส้ม",
+  "settings.accent.rust": "สนิม",
   "settings.accent.purple": "ม่วง",
   "settings.accent.slate": "เทาเข้ม",
   "settings.textSize": "ขนาดตัวอักษร",
