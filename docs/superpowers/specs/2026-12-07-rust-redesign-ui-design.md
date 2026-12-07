@@ -128,13 +128,16 @@ Only `transform` and `opacity` are animated.
 
 A hook in a new `ui/src/motion.ts`. Dialogs and menus are unmounted by their parents the
 moment they close, so the hook animates a copy instead: when the element unmounts, an inert,
-`aria-hidden` clone with `data-state="closing"` is put where it was (or on `<body>`; dialogs
-and menus are `position: fixed`) and removed on `animationend`, with a 500ms fallback. It
+`aria-hidden` clone with `data-state="closing"` is put on `<body>` (dialogs and menus are
+`position: fixed`, and the old parent may unmount with them) and removed on `animationend`,
+with a 500ms fallback. It
 does nothing under reduced motion, and nothing for React StrictMode's simulated unmount
 (the node is still connected). Used by `Modal`, `PopMenu` and `RowMenu`. No parent changes.
 
 The same module exports `transition(update)`. It wraps `document.startViewTransition`
-and calls `update()` directly when the API is missing or reduced motion is on.
+and calls `update()` directly when the API is missing or reduced motion is on. It returns a
+promise that resolves once the update is on the page (the browser applies it a frame later),
+so focus moves wait for it.
 
 ### Reduced motion
 
@@ -158,8 +161,13 @@ with a progress rail.
 3. **Indexing:** live progress (files done of total) from the existing index status. When
    done, "Ask your first question" focuses the composer.
 
-Leaving the guide at any step keeps what was done. The guide shows again only while no
-project exists.
+In cloud mode the Model step never offers a local chat model: it downloads only a missing
+search model and points to Settings → AI model for the key. Downloads start only on a click;
+a failed one shows its error and waits for a retry click.
+
+Leaving the guide at any step keeps what was done: the Model and Indexing steps have "Skip
+for now", and picking a chat or starting a new one also leaves it. The guide shows again
+only while no project exists.
 
 ### 3.2 Citations
 
@@ -170,7 +178,8 @@ project exists.
   while the pointer is over it.
 - **Backed sentence:** while the preview is open, the sentence ending at that chip gets a
   soft rust underline. The sentence is found with the same citation segments
-  `citations.ts` already produces.
+  `citations.ts` already produces. A "checking" highlight from a click wins over it.
+  Scrolling or resizing closes the preview, since it is placed where the chip was.
 - **Click / Enter:** opens the source panel as today.
 - Chips are reachable with Tab, as now.
 
@@ -187,6 +196,8 @@ project exists.
 spec makes no core changes.)
 
 Matching is case-insensitive subsequence matching, best match first, at most 8 per group.
+Chats are the exception: they keep the core's chat search, which also matches what was said
+in them, and show the 8 most recent before anything is typed.
 Arrow keys move and Enter runs. Each result shows its shortcut, if it has one.
 
 | Shortcut | Action |
@@ -207,7 +218,8 @@ Ctrl+L, Ctrl+\ and Ctrl+, work then too.
 - At the top of AI model: the Local / Cloud choice, then the local model list (or the
   cloud form), as today.
 - **Advanced** (collapsed): search model, result ranking, OCR, context window, import
-  model file. Its open state is kept in `localStorage`.
+  model file. Its open state is kept in `localStorage`. While the search model is missing it
+  stays open, so its Download button is never hidden (that forced state is not saved).
 - **General** and **Style** keep their controls, grouped into titled cards.
 - No setting is added or removed. No API change.
 
