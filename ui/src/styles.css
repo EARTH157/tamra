@@ -2872,10 +2872,15 @@ svg.lucide {
 }
 
 .settings-advanced > summary::before {
-  content: "›";
+  content: "›" / "";
   display: inline-block;
   font-size: 16px;
-  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-advanced > summary::before {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
 }
 
 .settings-advanced[open] > summary::before {

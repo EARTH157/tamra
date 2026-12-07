@@ -27,6 +27,11 @@ export default function SettingsModel() {
   const [error, setError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(advancedWasOpen);
 
+  // Search needs the search model: its Download button must not hide in a closed section.
+  const embedding = modelsApi.models?.embedding;
+  const needsSearchModel = !!embedding && (!embedding.installed || embedding.state === "error");
+  const shown = advanced || needsSearchModel;
+
   function choose(mode: Mode) {
     if (mode === settings.mode) return;
     setError(null);
@@ -69,9 +74,10 @@ export default function SettingsModel() {
       {settings.mode === "api" ? <SettingsCloud /> : <SettingsLocal {...modelsApi} />}
       <details
         className="settings-advanced"
-        open={advanced}
+        open={shown}
         onToggle={(event) => {
           const open = event.currentTarget.open;
+          if (open === shown) return; // the page opened it: not the user's choice to keep
           setAdvanced(open);
           try {
             localStorage.setItem(ADVANCED_KEY, open ? "1" : "0");

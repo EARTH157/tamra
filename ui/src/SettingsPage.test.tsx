@@ -1308,4 +1308,17 @@ describe("AI model tab: advanced section", () => {
     });
     expect(localStorage.getItem("tamra.settings.advanced")).toBe("0");
   });
+
+  it("opens Advanced while the search model is missing, without remembering that", async () => {
+    localStorage.removeItem("tamra.settings.advanced");
+    await mountPage({
+      tab: "model",
+      models: modelsInfo({ embedding: embeddingModel({ installed: false }) }),
+    });
+    expect(find<HTMLDetailsElement>("details.settings-advanced").open).toBe(true);
+    await act(async () => {
+      find<HTMLDetailsElement>("details.settings-advanced").dispatchEvent(new Event("toggle"));
+    });
+    expect(localStorage.getItem("tamra.settings.advanced")).toBeNull();
+  });
 });
