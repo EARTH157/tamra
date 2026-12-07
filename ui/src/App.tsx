@@ -497,8 +497,7 @@ export default function App() {
               onOpenSettings={openSettings}
               onLeave={() => transition(() => setOnboarding(false))}
               onDone={() => {
-                transition(() => setOnboarding(false));
-                requestAnimationFrame(() => focusComposer());
+                void transition(() => setOnboarding(false)).then(focusComposer);
               }}
             />
           ) : (

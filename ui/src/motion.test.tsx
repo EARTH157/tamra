@@ -82,11 +82,41 @@ describe("transition", () => {
   });
 
   it("runs the update inside a view transition where it can", () => {
-    const start = vi.fn((cb: () => void) => cb());
+    const start = vi.fn((cb: () => void) => {
+      cb();
+      return { updateCallbackDone: Promise.resolve() };
+    });
     Object.assign(document, { startViewTransition: start });
     const update = vi.fn();
     transition(update);
     expect(start).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it("resolves once the update has been applied, not before", async () => {
+    let run: () => void = () => {};
+    let done: () => void = () => {};
+    const updateCallbackDone = new Promise<void>((resolve) => (done = resolve));
+    // The browser runs the update a frame later, after it has captured the old view.
+    Object.assign(document, {
+      startViewTransition: (cb: () => void) => {
+        run = () => {
+          cb();
+          done();
+        };
+        return { updateCallbackDone };
+      },
+    });
+    const update = vi.fn();
+    const applied = transition(update).then(() => update.mock.calls.length);
+    expect(update).not.toHaveBeenCalled();
+    run();
+    await expect(applied).resolves.toBe(1);
+  });
+
+  it("resolves at once where the update runs directly", async () => {
+    const update = vi.fn();
+    await transition(update);
     expect(update).toHaveBeenCalledOnce();
   });
 

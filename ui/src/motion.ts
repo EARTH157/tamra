@@ -9,19 +9,23 @@ export function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type WithViewTransition = Document & { startViewTransition?: (update: () => void) => unknown };
+type WithViewTransition = Document & {
+  startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void> };
+};
 
 /**
  * Change what the main area shows through a View Transition (a cross-fade and short slide, see
  * styles.css). Where the API is missing or motion is reduced the change happens at once.
+ * Resolves once the change is on the page: the browser runs the update a frame later, so code
+ * that needs the new elements (focus) waits for this.
  */
-export function transition(update: () => void): void {
+export function transition(update: () => void): Promise<void> {
   const doc = document as WithViewTransition;
   if (typeof doc.startViewTransition !== "function" || prefersReducedMotion()) {
     update();
-    return;
+    return Promise.resolve();
   }
-  doc.startViewTransition(() => flushSync(update));
+  return doc.startViewTransition(() => flushSync(update)).updateCallbackDone;
 }
 
 /**
