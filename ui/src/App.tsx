@@ -19,7 +19,7 @@ import {
 import { api } from "./api";
 import { projectErrorText } from "./apiErrors";
 import ChatSearch from "./ChatSearch";
-import { dialogOpen } from "./focus";
+import { dialogOpen, focusComposer } from "./focus";
 import type { PaletteItem } from "./palette";
 import ChatView, { type Reveal } from "./ChatView";
 import ConfirmDialog from "./ConfirmDialog";
@@ -108,6 +108,11 @@ export default function App() {
   // When the core comes back after an outage it may have restarted: reload what it has.
   const projectsApi = useProjects(() => void refreshChats());
   const { projects, offline } = projectsApi;
+  // The first-run guide stays until "Ask your first question", even after the project exists.
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    if (projects?.length === 0) setOnboarding(true);
+  }, [projects]);
 
   useEffect(() => {
     void refreshChats();
@@ -483,8 +488,16 @@ export default function App() {
         <div className="view-slot" hidden={view === "settings"}>
           {projects === null ? (
             <div className="connecting">{offline ? null : t("app.connecting")}</div>
-          ) : projects.length === 0 ? (
-            <Welcome onChoose={() => setDialog({ kind: "newProject" })} />
+          ) : projects.length === 0 || onboarding ? (
+            <Welcome
+              project={projects[0] ?? null}
+              onChoose={() => setDialog({ kind: "newProject" })}
+              onOpenSettings={openSettings}
+              onDone={() => {
+                transition(() => setOnboarding(false));
+                requestAnimationFrame(() => focusComposer());
+              }}
+            />
           ) : (
             <ChatView
               chatId={activeId}

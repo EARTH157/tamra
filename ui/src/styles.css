@@ -4141,3 +4141,47 @@ mark.answer-backed {
   color: var(--muted);
   font-size: 11px;
 }
+
+.first-run-rail {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  margin: 0 0 14px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.first-run-rail li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.first-run-rail li::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.first-run-rail li.done::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.first-run-rail li.current {
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.first-run-rail li.current::before {
+  border-color: var(--primary);
+}
+
+.first-run-note {
+  color: var(--muted);
+  font-size: 13px;
+}

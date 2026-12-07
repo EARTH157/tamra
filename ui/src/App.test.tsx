@@ -103,6 +103,31 @@ describe("App", () => {
     expect(dialog()?.querySelector('input[aria-label="Folder path"]')).not.toBeNull();
   });
 
+  it("keeps the guide after the project is made, until the first question is asked", async () => {
+    let list: (typeof contracts)[] = [];
+    mockFetch({
+      "GET /api/projects": () => json({ projects: list }),
+      "POST /api/projects": () => {
+        list = [contracts];
+        return json(contracts, 201);
+      },
+      "GET /api/chats": () => json({ chats: [] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
+      "GET /api/models": () => json(modelsInfo()),
+    });
+    view = await mount(<App />);
+    expect(view.container.textContent).toContain("Add your first project");
+    await click(buttonByText(view.container, "Choose a folder"));
+    await typeInto(dialog()?.querySelector('input[aria-label="Folder path"]') ?? null, "C:/c");
+    await click(buttonByText(dialog() as HTMLElement, "Create project"));
+    await settle();
+    expect(view.container.textContent).toContain("Your documents are ready");
+    expect(view.container.querySelector(".composer-card textarea")).toBeNull();
+    await click(buttonByText(view.container, "Ask your first question"));
+    await settle();
+    expect(view.container.querySelector(".composer-card textarea")).not.toBeNull();
+  });
+
   it("shows the project, its chats and its index once a project exists", async () => {
     withChats();
     view = await mount(<App />);

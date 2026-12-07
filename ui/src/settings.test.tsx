@@ -47,7 +47,7 @@ describe("SettingsProvider", () => {
     vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
     view = await mount(
       <SettingsProvider>
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("Welcome to Tamra");
@@ -133,7 +133,7 @@ describe("SettingsProvider", () => {
     mockFetch({ "GET /api/settings": () => json(saved({ language: "th" })) });
     view = await mount(
       <SettingsProvider>
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("ยินดีต้อนรับสู่ Tamra");
@@ -148,7 +148,7 @@ describe("SettingsProvider", () => {
     view = await mount(
       <SettingsProvider>
         <Probe />
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("Welcome to Tamra");
