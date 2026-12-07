@@ -1,6 +1,13 @@
 /* Design tokens, sampled from the Figma frames in docs/design/. Use only these variables. */
 /* Light palette (the default) and the tokens the Style settings change. */
 :root {
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 380ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* About 6% overshoot, then settle. */
+  --ease-spring: linear(0, 0.12 4%, 0.46 12%, 0.82 22%, 1.04 32%, 1.06 38%, 1.03 50%, 0.995 68%, 1);
   --bg: #fbf7f2;
   --sidebar: #f3ebe3; /* the secondary warm surface: source panel, viewer stage, search results */
   --border: #e8ddd2;
@@ -2074,7 +2081,7 @@ svg.lucide {
   background: var(--sidebar);
   box-shadow: var(--shadow-dialog);
   transform-origin: left 32px;
-  animation: source-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: source-pop var(--dur-slow) var(--ease-spring);
 }
 
 /* A tail: a wedge from a card's edge to what opened it, over the chat and under the cards. */
@@ -3822,13 +3829,9 @@ kbd {
    (prefers-reduced-motion) gets every element in its final state. */
 
 @media (prefers-reduced-motion: no-preference) {
-  :root {
-    --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-
   /* The question and its answer as they come in */
   .message.arriving {
-    animation: rise 280ms var(--ease-out) both;
+    animation: rise var(--dur-slow) var(--ease-spring) both;
   }
 
   /* The welcome and empty-chat hero, one line after another */
@@ -3854,17 +3857,17 @@ kbd {
 
   .overlay,
   .drop-overlay {
-    animation: fade-in 180ms ease both;
+    animation: fade-in var(--dur-base) ease both;
   }
 
   .dialog,
   .drop-card {
-    animation: pop 240ms var(--ease-out) both;
+    animation: pop var(--dur-slow) var(--ease-spring) both;
   }
 
   .menu {
     transform-origin: top center;
-    animation: menu-in 150ms var(--ease-out) both;
+    animation: menu-in var(--dur-base) var(--ease-spring) both;
   }
 
   .btn,
@@ -3872,15 +3875,15 @@ kbd {
   .menu-item,
   .menu-entry {
     transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease,
-      transform 90ms ease;
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      transform var(--dur-fast) ease;
   }
 
   .btn:active:not(:disabled),
   .icon-button:active:not(:disabled) {
-    transform: translateY(1px) scale(0.98);
+    transform: scale(0.97);
   }
 
   .cite {
@@ -3888,6 +3891,58 @@ kbd {
       background-color 150ms ease,
       color 150ms ease,
       transform 150ms var(--ease-out);
+  }
+
+  /* Exits: the closing copies useExitGhost leaves behind */
+  .overlay[data-state="closing"] {
+    animation: fade-out var(--dur-base) var(--ease-in) both;
+  }
+
+  .overlay[data-state="closing"] .dialog {
+    animation: pop-out var(--dur-base) var(--ease-in) both;
+  }
+
+  .menu[data-state="closing"] {
+    animation: menu-out var(--dur-fast) var(--ease-in) both;
+  }
+
+  /* Citation chips of the answer being written pop in as they appear */
+  .message.arriving .cite {
+    animation: cite-pop var(--dur-slow) var(--ease-spring) both;
+  }
+
+  /* The answer being written: its newest line fades in under a short mask */
+  .message.arriving .answer-text {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 0.9em), rgba(0, 0, 0, 0.35) 100%);
+  }
+
+  /* New rows in the sidebar lists, 30 ms apart, at most 8 */
+  .project-tree li,
+  .highlights-list li {
+    animation: rise var(--dur-base) var(--ease-out) both;
+  }
+
+  :is(.project-tree, .highlights-list) li:nth-child(2) { animation-delay: 30ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(3) { animation-delay: 60ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(4) { animation-delay: 90ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(5) { animation-delay: 120ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(6) { animation-delay: 150ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(7) { animation-delay: 180ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(n + 8) { animation-delay: 210ms; }
+
+  /* Indexing: the bar eases to each value and shimmers while work goes on */
+  .progress-fill {
+    position: relative;
+    overflow: hidden;
+    transition: width var(--dur-slow) var(--ease-out);
+  }
+
+  .progress-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    animation: shimmer 1.6s ease-in-out infinite;
   }
 
   .cite:hover {
@@ -3904,7 +3959,7 @@ kbd {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
 }
 
@@ -3919,5 +3974,41 @@ kbd {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+}
+
+@keyframes cite-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }

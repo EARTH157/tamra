@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { useExitGhost } from "./motion";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -38,6 +39,8 @@ type Props = {
 /** A centered dialog over a dimmed backdrop. Esc (wherever focus is) or a backdrop click closes it. */
 export default function Modal({ labelledBy, onClose, small, large, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  useExitGhost(overlay);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -67,6 +70,7 @@ export default function Modal({ labelledBy, onClose, small, large, children }: P
 
   return (
     <div
+      ref={overlay}
       className="overlay"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close.current();
