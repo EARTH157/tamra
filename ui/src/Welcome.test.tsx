@@ -76,6 +76,17 @@ describe("first-run model step", () => {
     expect(buttonByText(view!.container, "Add your API key")).toBeDefined();
   });
 
+  it("offers no cloud link once the cloud API has its key", async () => {
+    await open({ mode: "api", api_key_set: true }, () => noChatModel({ embedding: embeddingModel({}) }));
+    expect(buttonByText(view!.container, "Add your API key")).toBeUndefined();
+    expect(buttonByText(view!.container, "Use a cloud API instead")).toBeUndefined();
+  });
+
+  it("offers a cloud API instead in local mode", async () => {
+    await open({}, () => noChatModel());
+    expect(buttonByText(view!.container, "Use a cloud API instead")).toBeDefined();
+  });
+
   it("leaves the guide on Skip for now", async () => {
     const { onLeave } = await open({}, () => noChatModel());
     await click(buttonByText(view!.container, "Skip for now"));

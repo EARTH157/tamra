@@ -173,7 +173,7 @@
   color-scheme: dark;
   --rail: #1d1b19;
   --rail-text: #ece6df;
-  --rail-muted: #8f877e;
+  --rail-muted: #958d84;
   --rail-border: #2c2926;
   --rail-surface: #262320;
 }
@@ -614,6 +614,10 @@ svg.lucide {
 .row-more {
   margin-right: 3px;
   color: var(--muted);
+}
+
+.sidebar .chat-row.active .row-more {
+  color: inherit;
 }
 
 /* Projects: a folder row that opens to show its chats */
@@ -4028,7 +4032,7 @@ mark.answer-backed {
   }
 
   /* Chat and settings switches cross-fade the main area; the sidebar stays put */
-  .main {
+  :root[data-vt] .main {
     view-transition-name: main;
   }
 

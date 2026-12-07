@@ -178,9 +178,11 @@ function Steps({ project, onOpenSettings, onLeave, onDone }: Omit<Props, "onChoo
             {shown}
           </p>
         )}
-        <button type="button" className="link-button" onClick={() => onOpenSettings("model")}>
-          {api_ ? t("welcome.addKey") : t("welcome.useCloud")}
-        </button>
+        {(!api_ || !settings.api_key_set) && (
+          <button type="button" className="link-button" onClick={() => onOpenSettings("model")}>
+            {api_ ? t("welcome.addKey") : t("welcome.useCloud")}
+          </button>
+        )}
         {skip}
       </div>
     );

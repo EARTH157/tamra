@@ -10,8 +10,11 @@ export function prefersReducedMotion(): boolean {
 }
 
 type WithViewTransition = Document & {
-  startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void> };
+  startViewTransition?: (update: () => void) => { updateCallbackDone: Promise<void>; finished: Promise<void> };
 };
+
+/** Transitions still running. A counter, because a skipped transition finishes early. */
+let pending = 0;
 
 /**
  * Change what the main area shows through a View Transition (a cross-fade and short slide, see
@@ -25,7 +28,15 @@ export function transition(update: () => void): Promise<void> {
     update();
     return Promise.resolve();
   }
-  return doc.startViewTransition(() => flushSync(update)).updateCallbackDone;
+  // styles.css names .main only while data-vt is set: a view-transition-name makes it a stacking
+  // context, which would put the sidebar splitter above every overlay inside it.
+  pending++;
+  document.documentElement.dataset.vt = "";
+  const vt = doc.startViewTransition(() => flushSync(update));
+  void vt.finished.catch(() => {}).finally(() => {
+    if (--pending === 0) delete document.documentElement.dataset.vt;
+  });
+  return vt.updateCallbackDone.catch(() => {});
 }
 
 /**
@@ -42,6 +53,7 @@ export function useExitGhost(ref: RefObject<HTMLElement | null>): void {
       if (!node || typeof node.animate !== "function" || prefersReducedMotion()) return;
       queueMicrotask(() => {
         if (node.isConnected) return; // StrictMode's rehearsal unmount: the element is still shown
+        if (pending > 0) return; // the ghost would land in the root snapshot, under the main group
         const ghost = node.cloneNode(true) as HTMLElement;
         for (const el of [ghost, ...ghost.querySelectorAll("*")]) {
           el.removeAttribute("id");

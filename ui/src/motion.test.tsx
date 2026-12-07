@@ -84,7 +84,7 @@ describe("transition", () => {
   it("runs the update inside a view transition where it can", () => {
     const start = vi.fn((cb: () => void) => {
       cb();
-      return { updateCallbackDone: Promise.resolve() };
+      return { updateCallbackDone: Promise.resolve(), finished: Promise.resolve() };
     });
     Object.assign(document, { startViewTransition: start });
     const update = vi.fn();
@@ -104,7 +104,7 @@ describe("transition", () => {
           cb();
           done();
         };
-        return { updateCallbackDone };
+        return { updateCallbackDone, finished: Promise.resolve() };
       },
     });
     const update = vi.fn();
@@ -112,6 +112,34 @@ describe("transition", () => {
     expect(update).not.toHaveBeenCalled();
     run();
     await expect(applied).resolves.toBe(1);
+  });
+
+  it("marks the page with data-vt only while a transition runs", async () => {
+    let finish: () => void = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    Object.assign(document, {
+      startViewTransition: () => ({ updateCallbackDone: Promise.resolve(), finished }),
+    });
+    await transition(() => {});
+    expect(document.documentElement.dataset.vt).toBe("");
+    finish();
+    await settle();
+    expect(document.documentElement.dataset.vt).toBeUndefined();
+  });
+
+  it("makes no exit copy while a transition runs", async () => {
+    HTMLElement.prototype.animate = vi.fn() as unknown as typeof HTMLElement.prototype.animate;
+    let finish: () => void = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    Object.assign(document, { startViewTransition: () => ({ updateCallbackDone: Promise.resolve(), finished }) });
+    const view = await mount(<Menu />);
+    void transition(() => {});
+    await view.unmount();
+    await settle();
+    expect(ghost()).toBeNull();
+    finish();
+    await settle();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
   });
 
   it("resolves at once where the update runs directly", async () => {

@@ -591,6 +591,7 @@ export default function App() {
           onOpenProject={(id) => {
             setSearching(false);
             transition(() => {
+              setOnboarding(false);
               setProjectId(id);
               setView("chat");
             });

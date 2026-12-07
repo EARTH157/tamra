@@ -43,7 +43,7 @@ describe("SettingsProvider", () => {
     expect(current.settings.theme).toBe("dark");
   });
 
-  it("uses English and the light green style until the settings arrive", async () => {
+  it("uses English and the light rust style until the settings arrive", async () => {
     vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
     view = await mount(
       <SettingsProvider>

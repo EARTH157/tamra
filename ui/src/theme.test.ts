@@ -110,6 +110,8 @@ describe("theme tokens", () => {
         for (const fg of ["--rail-text", "--rail-muted", "--rail-ink"]) {
           expect(t[fg], fg).toMatch(/^#[0-9a-f]{6}$/);
           expect(contrast(t[fg], t["--rail"]), `${fg} on rail`).toBeGreaterThanOrEqual(MIN);
+          // The sidebar's cards set --surface to the rail surface.
+          expect(contrast(t[fg], t["--rail-surface"]), `${fg} on rail surface`).toBeGreaterThanOrEqual(MIN);
         }
       });
     }

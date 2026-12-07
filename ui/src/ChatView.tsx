@@ -956,7 +956,8 @@ function Answer({
     // Capture, so Esc closing the preview does not also reach other Esc handlers.
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      event.stopPropagation();
+      // Under a dialog, Esc belongs to the dialog: the preview goes, the event carries on.
+      if (!dialogOpen()) event.stopPropagation();
       close();
     };
     document.addEventListener("keydown", escape, true);
