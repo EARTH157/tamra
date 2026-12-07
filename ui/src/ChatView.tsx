@@ -5,6 +5,7 @@ import { api, attribute, streamAnswer } from "./api";
 import { attributionErrorText, errorText, projectErrorText } from "./apiErrors";
 import SelectionActions from "./SelectionActions";
 import { splitCitations } from "./citations";
+import CitePreview from "./CitePreview";
 import Composer from "./Composer";
 import { type ContextUse, contextUse, savedContextUse } from "./ContextMeter";
 import DocumentViewer from "./DocumentViewer";
@@ -70,6 +71,9 @@ export type Reveal = { messageId: number; start: number; end: number; key: numbe
 
 /** How long an opened highlight stays marked, in ms. */
 const REVEAL_MS = 2000;
+/** How long the pointer rests on a chip before its preview opens, and how long the preview lingers. */
+const PREVIEW_DELAY_MS = 300;
+const PREVIEW_LEAVE_MS = 120;
 
 type Props = {
   chatId: number | null;
@@ -914,6 +918,23 @@ function Answer({
   const textRoot = useRef<HTMLDivElement>(null);
   // The project is named on a source only when the answer drew on more than one.
   const multi = spansProjects(sources);
+  const [preview, setPreview] = useState<{ n: number; index: number; anchor: HTMLElement } | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  function hoverCite(n: number, index: number, chip: HTMLElement | null) {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = chip
+      ? window.setTimeout(() => setPreview({ n, index, anchor: chip }), PREVIEW_DELAY_MS)
+      : window.setTimeout(() => setPreview(null), PREVIEW_LEAVE_MS);
+  }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  useEffect(() => {
+    if (!preview) return;
+    const escape = (event: KeyboardEvent) => event.key === "Escape" && setPreview(null);
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [preview]);
+  const previewed = preview ? sourceOf(sources, preview.n) : null;
+  const backed = preview && previewed ? sentenceBefore(text, preview.index) : null;
   if (done && isNotFound(text, sources.length)) {
     return (
       <div className="message assistant">
@@ -971,8 +992,13 @@ function Answer({
         text={text}
         sourceCount={sources.length}
         active={active}
-        highlight={highlight}
+        highlight={backed ?? highlight}
+        highlightClass={backed ? "answer-backed" : undefined}
+        previewing={preview?.n}
+        onCiteHover={hoverCite}
         onCite={(n, index) => {
+          setPreview(null);
+          window.clearTimeout(hoverTimer.current);
           const source = sourceOf(sources, n);
           if (!source) return;
           if (messageId === undefined || !onCheck) return onOpen(source);
@@ -982,6 +1008,16 @@ function Answer({
           onCheck({ text: text.slice(start, end), start, end }, n);
         }}
       />
+      {preview && previewed && (
+        <CitePreview
+          file={shownFile(previewed, multi, t("source.projectNotes"))}
+          label={sourceLabel(previewed)}
+          text={previewed.text}
+          anchor={preview.anchor}
+          onEnter={() => window.clearTimeout(hoverTimer.current)}
+          onLeave={() => hoverCite(preview.n, preview.index, null)}
+        />
+      )}
       {messageId !== undefined && (onSave || (onCheck && !general)) && (
         <SelectionActions
           rootRef={textRoot}

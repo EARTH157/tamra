@@ -3824,11 +3824,56 @@ kbd {
   font-family: var(--font-mono), var(--font);
 }
 
+.cite-preview {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  pointer-events: auto;
+}
+
+.cite-preview-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cite-preview-file {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cite-preview-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+mark.answer-backed {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--primary-soft-hover);
+  text-underline-offset: 4px;
+}
+
 /* Motion ----------------------------------------------------------------------------------- */
 /* Quiet and short. Without the media query nothing moves: Windows' "animation effects" off
    (prefers-reduced-motion) gets every element in its final state. */
 
 @media (prefers-reduced-motion: no-preference) {
+  .cite-preview {
+    animation: pop var(--dur-base) var(--ease-spring) both;
+  }
+
   /* The question and its answer as they come in */
   .message.arriving {
     animation: rise var(--dur-slow) var(--ease-spring) both;
