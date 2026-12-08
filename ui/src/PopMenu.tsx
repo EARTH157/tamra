@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useExitGhost } from "./motion";
 
 const GAP = 6; // between the chip and the menu
 const MARGIN = 8; // the menu keeps this far from the window edges
@@ -20,6 +21,7 @@ type Props = {
  */
 export default function PopMenu({ anchor, label, className, onClose, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  useExitGhost(box);
   const [place, setPlace] = useState(() => placement(anchor, 0));
   const close = useRef(onClose);
   useEffect(() => {

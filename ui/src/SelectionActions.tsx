@@ -1,4 +1,4 @@
-import { SearchCheck } from "lucide-react";
+import { Bookmark, SearchCheck } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "./i18n";
 import { type Selected, selectionInside } from "./selection";
@@ -8,10 +8,13 @@ type Props = {
   rootRef: RefObject<HTMLElement | null>;
   /** The message content the text was rendered from. */
   content: string;
-  onCheck: (selected: Selected) => void;
+  /** Find where the selection comes from; left out where there is nothing to check. */
+  onCheck?: (selected: Selected) => void;
+  /** Save the selection as a highlight; left out where saving is not offered. */
+  onSave?: (selected: Selected) => void;
 };
 
-/** Where the selection ends on screen (viewport pixels): the button goes under it, or above. */
+/** Where the selection ends on screen (viewport pixels): the toolbar goes under it, or above. */
 type Anchor = { right: number; top: number; bottom: number };
 type Shown = Selected & { anchor: Anchor };
 
@@ -19,16 +22,16 @@ const GAP = 6;
 const MARGIN = 8;
 
 /**
- * A small "Check source" button near the end of a selection inside one answer's text. It appears
+ * A small toolbar near the end of a selection inside one answer's text: "Check source" and "Save". It appears
  * when a selection is made (not while it is being dragged), and goes away when the selection is
  * collapsed or leaves the text, on scroll, on Esc, and on a click elsewhere. After Esc it stays
  * away until the selection changes or the mouse is pressed again: the key's own keyup must not
  * bring it back.
  */
-export default function CheckSourceButton({ rootRef, content, onCheck }: Props) {
+export default function SelectionActions({ rootRef, content, onCheck, onSave }: Props) {
   const t = useT();
   const [shown, setShown] = useState<Shown | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -66,7 +69,7 @@ export default function CheckSourceButton({ rootRef, content, onCheck }: Props) 
     }
     const hide = () => setShown(null);
     function onMouseDown(event: Event) {
-      if (event.target instanceof Node && button.current?.contains(event.target)) return;
+      if (event.target instanceof Node && bar.current?.contains(event.target)) return;
       dragging = true;
       dismissed = null;
       hide();
@@ -103,7 +106,7 @@ export default function CheckSourceButton({ rootRef, content, onCheck }: Props) 
   // Place the button once its own size is known: inside the window, and above the selection when
   // there is no room below it.
   useLayoutEffect(() => {
-    const el = button.current;
+    const el = bar.current;
     if (!shown || !el) return;
     const { right, top, bottom } = shown.anchor;
     const width = el.offsetWidth;
@@ -114,22 +117,32 @@ export default function CheckSourceButton({ rootRef, content, onCheck }: Props) 
   }, [shown]);
 
   if (!shown) return null;
+  /** Run an action on the selection: the toolbar and the selection go away first. */
+  const run = (action: (selected: Selected) => void) => () => {
+    const { text, start, end } = shown;
+    setShown(null);
+    window.getSelection()?.removeAllRanges();
+    action({ text, start, end });
+  };
   return (
-    <button
-      ref={button}
-      type="button"
-      className="check-source"
-      // Keep the selection and the focus where they are while the button is pressed.
+    <div
+      ref={bar}
+      className="selection-actions"
+      // Keep the selection and the focus where they are while a button is pressed.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => {
-        const { text, start, end } = shown;
-        setShown(null);
-        window.getSelection()?.removeAllRanges();
-        onCheck({ text, start, end });
-      }}
     >
-      <SearchCheck size={15} />
-      {t("chat.checkSource")}
-    </button>
+      {onCheck && (
+        <button type="button" onClick={run(onCheck)}>
+          <SearchCheck size={15} />
+          {t("chat.checkSource")}
+        </button>
+      )}
+      {onSave && (
+        <button type="button" onClick={run(onSave)}>
+          <Bookmark size={15} />
+          {t("chat.saveHighlight")}
+        </button>
+      )}
+    </div>
   );
 }

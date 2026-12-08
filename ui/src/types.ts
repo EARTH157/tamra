@@ -144,6 +144,20 @@ export type SavedContext = Omit<ContextEvent, "type"> & {
 
 export type ChatDetail = Chat & { messages: Message[]; context: SavedContext | null };
 
+/** A part of an answer the user saved. Offsets are code points in the message content. */
+export type SavedHighlight = {
+  id: number;
+  /** The saved text as it was, [n] markers included. */
+  text: string;
+  /** Null once the chat is deleted; the text and the title stay. */
+  chat_id: number | null;
+  message_id: number | null;
+  start: number;
+  end: number;
+  chat_title: string;
+  created_at: string;
+};
+
 /** How Tamra responds: write a cited answer, only show the matching passages, or chat with the
  * model without searching. */
 export type AnswerMode = "answer" | "search" | "chat";
@@ -241,7 +255,7 @@ export type SettingsTab = "general" | "model" | "style";
 export type Mode = "local" | "api";
 export type ApiProvider = "anthropic" | "openai";
 export type ThemeSetting = "light" | "dark" | "system";
-export type Accent = "green" | "blue" | "orange" | "purple" | "slate";
+export type Accent = "rust" | "green" | "blue" | "purple" | "slate";
 export type TextSize = "small" | "default" | "large";
 export type Spacing = "comfortable" | "compact";
 
@@ -263,6 +277,14 @@ export type Settings = {
   ask_before_delete: boolean;
   /** AI apps (MCP) may search every project while Tamra is open. */
   mcp_enabled: boolean;
+  /** The exported answer's page and header, remembered between exports. */
+  export_paper: "a4" | "letter";
+  export_orientation: "portrait" | "landscape";
+  export_margin_mm: number;
+  export_font_pt: number;
+  export_org: string;
+  export_note: string;
+  export_logo: boolean;
   api_key_set: boolean;
   api_key_hint: string | null;
   /** Where Tamra keeps its data (read-only; the core's `data_dir`). */

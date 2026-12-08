@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { splitCitations } from "./citations";
+import { splitCitations, withoutMarkers } from "./citations";
+
+describe("withoutMarkers", () => {
+  it("drops the markers and the space before them", () => {
+    expect(withoutMarkers("Staff get 6 days [1]. Notice is 30 days [2, 3]")).toBe(
+      "Staff get 6 days. Notice is 30 days",
+    );
+  });
+});
 
 describe("splitCitations", () => {
   it("turns [n] markers into citations", () => {

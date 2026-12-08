@@ -43,17 +43,17 @@ describe("SettingsProvider", () => {
     expect(current.settings.theme).toBe("dark");
   });
 
-  it("uses English and the light green style until the settings arrive", async () => {
+  it("uses English and the light rust style until the settings arrive", async () => {
     vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
     view = await mount(
       <SettingsProvider>
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onLeave={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("Welcome to Tamra");
     expect(html.lang).toBe("en");
     expect(html.dataset.theme).toBe("light");
-    expect(html.dataset.accent).toBe("green");
+    expect(html.dataset.accent).toBe("rust");
   });
 
   it("asks again when the core did not answer", async () => {
@@ -133,7 +133,7 @@ describe("SettingsProvider", () => {
     mockFetch({ "GET /api/settings": () => json(saved({ language: "th" })) });
     view = await mount(
       <SettingsProvider>
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onLeave={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("ยินดีต้อนรับสู่ Tamra");
@@ -148,7 +148,7 @@ describe("SettingsProvider", () => {
     view = await mount(
       <SettingsProvider>
         <Probe />
-        <Welcome onChoose={() => {}} />
+        <Welcome project={null} onChoose={() => {}} onOpenSettings={() => {}} onLeave={() => {}} onDone={() => {}} />
       </SettingsProvider>,
     );
     expect(view.container.querySelector("h1")?.textContent).toBe("Welcome to Tamra");
@@ -193,7 +193,7 @@ describe("update", () => {
 
   it("rolls back and rejects when the core refuses", async () => {
     mockFetch({
-      "GET /api/settings": () => json(saved({ accent: "orange" })),
+      "GET /api/settings": () => json(saved({ accent: "purple" })),
       "PUT /api/settings": () => json({ detail: "invalid value for setting accent: 'pink'" }, 400),
     });
     view = await mount(
@@ -206,9 +206,9 @@ describe("update", () => {
       expect(failure).toBeInstanceOf(ApiError);
       expect((failure as ApiError).message).toBe("invalid value for setting accent: 'pink'");
     });
-    expect(current.settings.accent).toBe("orange");
+    expect(current.settings.accent).toBe("purple");
     expect(current.settings.spacing).toBe("comfortable");
-    expect(html.dataset.accent).toBe("orange");
+    expect(html.dataset.accent).toBe("purple");
     expect(html.dataset.spacing).toBe("comfortable");
   });
 

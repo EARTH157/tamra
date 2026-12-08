@@ -19,9 +19,12 @@ import {
 import { api } from "./api";
 import { projectErrorText } from "./apiErrors";
 import ChatSearch from "./ChatSearch";
-import ChatView from "./ChatView";
+import { dialogOpen, focusComposer } from "./focus";
+import type { PaletteItem } from "./palette";
+import ChatView, { type Reveal } from "./ChatView";
 import ConfirmDialog from "./ConfirmDialog";
 import DeleteChatDialog from "./DeleteChatDialog";
+import HighlightList from "./HighlightList";
 import { useT } from "./i18n";
 import IndexStatus from "./IndexStatus";
 import { NewProjectDialog, ProjectSettingsDialog } from "./ProjectDialog";
@@ -30,8 +33,9 @@ import { useProjects } from "./projects";
 import SettingsPage from "./SettingsPage";
 import { useSettings } from "./settings";
 import Setup from "./Setup";
+import { transition } from "./motion";
 import Splitter from "./Splitter";
-import type { Chat, SettingsTab } from "./types";
+import type { Chat, SavedHighlight, SettingsTab } from "./types";
 import Welcome from "./Welcome";
 
 /** The project dialog that is open, if any. At most one is open at a time. */
@@ -49,7 +53,7 @@ const SIDEBAR_MAX = 480;
 
 export default function App() {
   const t = useT();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   // The project the user is working in: where "New chat" starts a chat, and whose card is shown.
@@ -64,14 +68,29 @@ export default function App() {
   const [view, setView] = useState<"chat" | "settings">("chat");
   // shortcut: kept for this run only; save it in settings if people want it to stay.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("model");
   const [dropping, setDropping] = useState(false); // files are being dragged over the window
 
   // Bumped when a chat is changed here (renamed, moved, new scope). A reload of the list that was
   // asked for before that change would bring the old chat back, so its answer is not used.
   const chatsVersion = useRef(0);
 
+  const [highlights, setHighlights] = useState<SavedHighlight[]>([]);
+  // The highlight to show in the chat; the sequence makes a second click show it again.
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const revealSeq = useRef(0);
+
+  // The highlights' titles and "Chat deleted" labels follow the chats, so they reload with them.
+  const refreshHighlights = useCallback(async () => {
+    try {
+      setHighlights((await api<{ highlights: SavedHighlight[] }>("GET", "/api/highlights")).highlights);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  }, []);
+
   const refreshChats = useCallback(async () => {
+    void refreshHighlights();
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const version = chatsVersion.current;
@@ -84,11 +103,16 @@ export default function App() {
     } catch (e) {
       setProblem((e as Error).message);
     }
-  }, []);
+  }, [refreshHighlights]);
 
   // When the core comes back after an outage it may have restarted: reload what it has.
   const projectsApi = useProjects(() => void refreshChats());
   const { projects, offline } = projectsApi;
+  // The first-run guide stays until "Ask your first question", even after the project exists.
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    if (projects?.length === 0) setOnboarding(true);
+  }, [projects]);
 
   useEffect(() => {
     void refreshChats();
@@ -121,14 +145,18 @@ export default function App() {
   }
 
   function selectChat(id: number) {
-    setProblem(null);
-    setActiveId(id);
-    const home = chats.find((chat) => chat.id === id)?.project_id;
-    if (home != null) setProjectId(home);
-    setView("chat");
+    transition(() => {
+      setOnboarding(false);
+      setProblem(null);
+      setActiveId(id);
+      const home = chats.find((chat) => chat.id === id)?.project_id;
+      if (home != null) setProjectId(home);
+      setView("chat");
+    });
   }
 
   function newChat() {
+    setOnboarding(false);
     setProblem(null);
     // The current project already follows the open chat, or the project opened in the tree since
     // (which wins); with neither, the first project is only a default.
@@ -141,6 +169,7 @@ export default function App() {
       const chat = await api<Chat>("PATCH", `/api/chats/${id}`, { title });
       chatsVersion.current++;
       setChats((list) => list.map((item) => (item.id === id ? chat : item)));
+      void refreshHighlights();
     } catch (e) {
       setProblem(projectErrorText(e as Error, t));
     }
@@ -162,6 +191,7 @@ export default function App() {
       await api("DELETE", `/api/chats/${id}`);
       chatsVersion.current++;
       setChats((list) => list.filter((chat) => chat.id !== id));
+      void refreshHighlights();
       setActiveId((active) => (active === id ? null : active));
     } catch (e) {
       setProblem((e as Error).message);
@@ -174,6 +204,36 @@ export default function App() {
   function requestDelete(chat: Chat) {
     if (settings.ask_before_delete) setDeleting(chat);
     else void deleteChat(chat.id);
+  }
+
+  async function saveHighlight(messageId: number, start: number, end: number) {
+    try {
+      const saved = await api<SavedHighlight>("POST", "/api/highlights", {
+        message_id: messageId,
+        start,
+        end,
+      });
+      setHighlights((list) => [saved, ...list]);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  }
+
+  /** Delete a highlight; a failure is thrown to the dialog, which shows it and stays open. */
+  async function deleteHighlight(highlight: SavedHighlight) {
+    await api("DELETE", `/api/highlights/${highlight.id}`);
+    setHighlights((list) => list.filter((item) => item.id !== highlight.id));
+  }
+
+  function openHighlight(highlight: SavedHighlight) {
+    if (highlight.chat_id === null || highlight.message_id === null) return;
+    selectChat(highlight.chat_id);
+    setReveal({
+      messageId: highlight.message_id,
+      start: highlight.start,
+      end: highlight.end,
+      key: ++revealSeq.current,
+    });
   }
 
   async function createProject(name: string, folder: string) {
@@ -215,8 +275,10 @@ export default function App() {
   }
 
   function openSettings(tab: SettingsTab) {
-    setSettingsTab(tab);
-    setView("settings");
+    transition(() => {
+      setSettingsTab(tab);
+      setView("settings");
+    });
   }
 
   /** Every chat was deleted from Settings: reload the list and leave the open chat. */
@@ -247,15 +309,35 @@ export default function App() {
     }
   }
 
-  // Ctrl+K searches the chats and Ctrl+N starts one, wherever focus is. The physical key decides,
-  // so a Thai keyboard layout works too. Not while an answer is written or another dialog is open.
+  const dark = document.documentElement.dataset.theme === "dark";
+  const paletteActions: PaletteItem[] = [
+    { id: "action:new-chat", group: "actions", label: t("app.newChat"), keys: "Ctrl+N", run: newChat },
+    {
+      id: "action:new-project",
+      group: "actions",
+      label: t("app.newProject"),
+      run: () => setDialog({ kind: "newProject" }),
+    },
+    {
+      id: "action:theme",
+      group: "actions",
+      label: dark ? t("palette.themeLight") : t("palette.themeDark"),
+      run: () => void update({ theme: dark ? "light" : "dark" }).catch((e: Error) => setProblem(e.message)),
+    },
+  ];
+
+  // Ctrl+K opens the palette, Ctrl+N starts a chat and Ctrl+, opens Settings, wherever focus is.
+  // The physical key decides, so a Thai keyboard layout works too. Ctrl+L and Ctrl+\ belong to
+  // the chat (ChatView).
   const shortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   shortcut.current = (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-    if (event.code !== "KeyK" && event.code !== "KeyN") return;
+    if (event.code !== "KeyK" && event.code !== "KeyN" && event.code !== "Comma") return;
     event.preventDefault(); // Ctrl+N would open a new window
-    if (busy || dialog || deleting || searching || !projects?.length) return;
-    if (event.code === "KeyK") setSearching(chats.length > 0);
+    if (dialog || deleting || searching || dialogOpen()) return;
+    if (event.code === "Comma") return openSettings("model"); // also while an answer is written
+    if (busy || !projects?.length) return;
+    if (event.code === "KeyK") setSearching(true);
     else newChat();
   };
   useEffect(() => {
@@ -316,7 +398,7 @@ export default function App() {
             aria-label={t("search.open")}
             title={t("search.open")}
             onClick={() => setSearching(true)}
-            disabled={busy || !chats.length}
+            disabled={busy}
           >
             <Search size={16} />
           </button>
@@ -340,6 +422,7 @@ export default function App() {
           onMoveChat={(chat, toProject) => void moveChat(chat, toProject)}
           onDeleteChat={requestDelete}
         />
+        <HighlightList highlights={highlights} onOpen={openHighlight} onDelete={deleteHighlight} />
         <div className="sidebar-fill" />
         {activeProject && (
           <IndexStatus
@@ -361,7 +444,7 @@ export default function App() {
           type="button"
           className="sidebar-settings"
           aria-current={view === "settings" ? "page" : undefined}
-          onClick={() => (view === "settings" ? setView("chat") : openSettings("general"))}
+          onClick={() => (view === "settings" ? transition(() => setView("chat")) : openSettings("model"))}
         >
           <SlidersHorizontal size={16} />
           {t("settings.open")}
@@ -407,8 +490,16 @@ export default function App() {
         <div className="view-slot" hidden={view === "settings"}>
           {projects === null ? (
             <div className="connecting">{offline ? null : t("app.connecting")}</div>
-          ) : projects.length === 0 ? (
-            <Welcome onChoose={() => setDialog({ kind: "newProject" })} />
+          ) : projects.length === 0 || onboarding ? (
+            <Welcome
+              project={projects[0] ?? null}
+              onChoose={() => setDialog({ kind: "newProject" })}
+              onOpenSettings={openSettings}
+              onLeave={() => transition(() => setOnboarding(false))}
+              onDone={() => {
+                void transition(() => setOnboarding(false)).then(focusComposer);
+              }}
+            />
           ) : (
             <ChatView
               chatId={activeId}
@@ -416,6 +507,8 @@ export default function App() {
               createChat={createChat}
               onBusyChange={setBusy}
               onAnswered={() => void refreshChats()}
+              onSaveHighlight={(messageId, start, end) => void saveHighlight(messageId, start, end)}
+              reveal={reveal}
               onOpenSettings={openSettings}
               visible={view === "chat"}
               projects={projects}
@@ -431,7 +524,7 @@ export default function App() {
         {view === "settings" && (
           <SettingsPage
             tab={settingsTab}
-            onTabChange={setSettingsTab}
+            onTabChange={(tab) => transition(() => setSettingsTab(tab))}
             chatCount={chats.length}
             busy={busy}
             onChatsDeleted={chatsDeleted}
@@ -495,6 +588,19 @@ export default function App() {
             setSearching(false);
             selectChat(id);
           }}
+          onOpenProject={(id) => {
+            setSearching(false);
+            transition(() => {
+              setOnboarding(false);
+              setProjectId(id);
+              setView("chat");
+            });
+          }}
+          onOpenSettings={(tab) => {
+            setSearching(false);
+            openSettings(tab);
+          }}
+          actions={paletteActions}
           onClose={() => setSearching(false)}
         />
       )}

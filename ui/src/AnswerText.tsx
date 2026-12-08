@@ -15,6 +15,12 @@ type Props = {
   active?: number[];
   /** The span being checked, drawn with the highlight colour. */
   highlight?: Highlight | null;
+  /** The class of the marked range: "answer-hit" (being checked) or "answer-backed" (previewed). */
+  highlightClass?: string;
+  /** A chip gained (`chip`) or lost (null) the pointer or focus. */
+  onCiteHover?: (n: number, index: number, chip: HTMLElement | null) => void;
+  /** The citation whose preview is open; its chip points at the preview. */
+  previewing?: number;
   /** The element that holds the rendered text, for mapping a selection back to `text`. */
   ref?: Ref<HTMLDivElement>;
 };
@@ -43,10 +49,12 @@ export function TextWithParagraphs({
   text,
   offset,
   highlight,
+  highlightClass,
 }: {
   text: string;
   offset?: number;
   highlight?: Highlight | null;
+  highlightClass?: string;
 }) {
   return paragraphs(text, offset ?? 0).map((part, i) => (
     <Fragment key={i}>
@@ -54,14 +62,24 @@ export function TextWithParagraphs({
       {offset === undefined ? (
         <span>{part.text}</span>
       ) : (
-        <Pieces text={part.text} start={part.start} highlight={highlight ?? null} />
+        <Pieces text={part.text} start={part.start} highlight={highlight ?? null} highlightClass={highlightClass} />
       )}
     </Fragment>
   ));
 }
 
 /** One paragraph, cut where the highlight begins and ends. */
-function Pieces({ text, start, highlight }: { text: string; start: number; highlight: Highlight | null }) {
+function Pieces({
+  text,
+  start,
+  highlight,
+  highlightClass = "answer-hit",
+}: {
+  text: string;
+  start: number;
+  highlight: Highlight | null;
+  highlightClass?: string;
+}) {
   const end = start + text.length;
   const from = highlight ? Math.min(Math.max(highlight.start, start), end) : end;
   const to = highlight ? Math.min(Math.max(highlight.end, start), end) : end;
@@ -79,7 +97,7 @@ function Pieces({ text, start, highlight }: { text: string; start: number; highl
           {text.slice(0, from - start)}
         </span>
       )}
-      <mark className="answer-hit" data-start={from} data-end={to}>
+      <mark className={highlightClass} data-start={from} data-end={to}>
         {text.slice(from - start, to - start)}
       </mark>
       {to < end && (
@@ -102,18 +120,20 @@ function Formula({
   start,
   end,
   highlight = null,
+  highlightClass = "answer-hit",
 }: {
   src: string;
   display: boolean;
   start?: number;
   end?: number;
   highlight?: Highlight | null;
+  highlightClass?: string;
 }) {
   const html = useMemo(() => renderMath(src, display), [src, display]);
   const hit = !!highlight && start !== undefined && end !== undefined && highlight.start < end && highlight.end > start;
   return (
     <span
-      className={`math ${display ? "math-display" : "math-inline"}${hit ? " answer-hit" : ""}`}
+      className={`math ${display ? "math-display" : "math-inline"}${hit ? ` ${highlightClass}` : ""}`}
       data-math=""
       data-start={start}
       data-end={end}
@@ -155,6 +175,9 @@ export default function AnswerText({
   onCite,
   active = [],
   highlight = null,
+  highlightClass = "answer-hit",
+  onCiteHover,
+  previewing,
   ref,
 }: Props) {
   const t = useT();
@@ -169,6 +192,7 @@ export default function AnswerText({
             start={segment.start}
             end={segment.end}
             highlight={highlight}
+            highlightClass={highlightClass}
           />
         ) : segment.kind === "text" ? (
           <TextWithParagraphs
@@ -176,6 +200,7 @@ export default function AnswerText({
             text={segment.text}
             offset={segment.start}
             highlight={highlight}
+            highlightClass={highlightClass}
           />
         ) : (
           <button
@@ -187,6 +212,11 @@ export default function AnswerText({
             data-start={segment.start}
             data-end={segment.end}
             data-cite={segment.n}
+            aria-describedby={previewing === segment.n ? "cite-preview" : undefined}
+            onMouseEnter={(event) => onCiteHover?.(segment.n, segment.start, event.currentTarget)}
+            onMouseLeave={() => onCiteHover?.(segment.n, segment.start, null)}
+            onFocus={(event) => onCiteHover?.(segment.n, segment.start, event.currentTarget)}
+            onBlur={() => onCiteHover?.(segment.n, segment.start, null)}
             onClick={() => onCite(segment.n, segment.start)}
           >
             {segment.n}

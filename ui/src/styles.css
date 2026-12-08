@@ -1,19 +1,26 @@
 /* Design tokens, sampled from the Figma frames in docs/design/. Use only these variables. */
 /* Light palette (the default) and the tokens the Style settings change. */
 :root {
-  --bg: #f6f3ec;
-  --sidebar: #efebe2;
-  --border: #e2ddd1;
-  --border-strong: #cfc8b8;
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 380ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* About 6% overshoot, then settle. */
+  --ease-spring: linear(0, 0.12 4%, 0.46 12%, 0.82 22%, 1.04 32%, 1.06 38%, 1.03 50%, 0.995 68%, 1);
+  --bg: #fbf7f2;
+  --sidebar: #f3ebe3; /* the secondary warm surface: source panel, viewer stage, search results */
+  --border: #e8ddd2;
+  --border-strong: #d6c8b9;
   --surface: #ffffff;
-  --primary: #0f5c56; /* accent fill: buttons, the send button */
-  --primary-hover: #0c4a45;
-  --primary-ink: #0f5c56; /* the accent as text, an icon or a border; lighter in dark mode */
-  --primary-soft: #ddece9;
-  --primary-soft-hover: #c9e0dc;
+  --primary: #b7410e; /* accent fill: buttons, the send button */
+  --primary-hover: #9a3609;
+  --primary-ink: #9a3609; /* the accent as text, an icon or a border; lighter in dark mode */
+  --primary-soft: #f6e1d5;
+  --primary-soft-hover: #efd0bf;
   --on-primary: #ffffff; /* text on --primary and --danger fills */
-  --track: #e6e1d5;
-  --text: #1f1d18;
+  --track: #eadfd3;
+  --text: #221c18;
   --muted: #736d61;
   --faint: #9a9384;
   --warning-bg: #fff3d1;
@@ -23,8 +30,8 @@
   --danger: #b42318;
   --danger-hover: #962016;
   --danger-ink: #b42318;
-  --highlight: #fbe7a1; /* the checked sentence and the passage it came from; text on it is --text */
-  --highlight-edge: #e9b824; /* the bar at the start of a highlighted passage */
+  --highlight: #f9d9b8; /* the checked sentence and the passage it came from; text on it is --text */
+  --highlight-edge: #b7410e; /* the bar at the start of a highlighted passage */
   --overlay: rgba(31, 29, 24, 0.45);
   --tooltip: #1f1d18;
   --on-tooltip: #ffffff;
@@ -36,8 +43,8 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-dialog: 16px;
-  --shadow-menu: 0 8px 24px rgba(31, 29, 24, 0.12), 0 1px 3px rgba(31, 29, 24, 0.08);
-  --shadow-dialog: 0 16px 40px rgba(31, 29, 24, 0.14), 0 2px 6px rgba(31, 29, 24, 0.06);
+  --shadow-menu: 0 8px 24px rgba(34, 28, 24, 0.14), 0 1px 3px rgba(34, 28, 24, 0.08);
+  --shadow-dialog: 0 16px 40px rgba(34, 28, 24, 0.16), 0 2px 6px rgba(34, 28, 24, 0.06);
   --sidebar-width: 260px;
   --panel-width: 520px;
 
@@ -55,6 +62,30 @@
   --messages-pad: 28px 32px 24px;
   --row-height: 36px;
 
+  /* The charcoal app sidebar ("rail"); .sidebar re-scopes the shared tokens to these. */
+  --rail: #2a2522;
+  --rail-text: #e9e1d9;
+  --rail-muted: #b3a79c;
+  --rail-border: #3d3530;
+  --rail-surface: #342d29;
+  --rail-hover: rgba(255, 255, 255, 0.06);
+  --rail-ink: #f2a77e; /* the accent's light tone, for icons and links on the rail */
+
+  /* The page's own values, for popups opened inside the sidebar (see .sidebar :is(...)). A var()
+     in a custom property resolves here, on <html>, so these follow the theme and accent. */
+  --base-text: var(--text);
+  --base-muted: var(--muted);
+  --base-faint: var(--faint);
+  --base-border: var(--border);
+  --base-border-strong: var(--border-strong);
+  --base-surface: var(--surface);
+  --base-row-hover: var(--row-hover);
+  --base-primary-ink: var(--primary-ink);
+  --base-primary-soft: var(--primary-soft);
+  --base-primary-soft-hover: var(--primary-soft-hover);
+
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+
   --font:
     "IBM Plex Sans", "IBM Plex Sans Thai", "Leelawadee UI", "Microsoft YaHei UI", system-ui,
     sans-serif;
@@ -68,7 +99,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Accent colours, sampled from the Style frame. --primary-soft tints the user's bubble and the
+/* Accent colours (rust is the default, in :root).  --primary-soft tints the user's bubble and the
    citation chips. Each accent keeps at least 4.5:1 for white on --primary and for the accent
    ink on its soft tint (checked in theme.test.ts). */
 :root[data-accent="blue"] {
@@ -77,14 +108,16 @@
   --primary-ink: #2b3fd1;
   --primary-soft: #e1e4f9;
   --primary-soft-hover: #d0d5f5;
+  --rail-ink: #909adf;
 }
 
-:root[data-accent="orange"] {
-  --primary: #a8502a;
-  --primary-hover: #864022;
-  --primary-ink: #96431f;
-  --primary-soft: #f3e6e1;
-  --primary-soft-hover: #ecd8d0;
+:root[data-accent="green"] {
+  --primary: #0f5c56;
+  --primary-hover: #0c4a45;
+  --primary-ink: #0f5c56;
+  --primary-soft: #ddece9;
+  --primary-soft-hover: #c9e0dc;
+  --rail-ink: #75d7cf;
 }
 
 :root[data-accent="purple"] {
@@ -93,6 +126,7 @@
   --primary-ink: #7a3e8e;
   --primary-soft: #ece4ef;
   --primary-soft-hover: #e2d5e6;
+  --rail-ink: #cb90df;
 }
 
 :root[data-accent="slate"] {
@@ -101,33 +135,34 @@
   --primary-ink: #3f4a5a;
   --primary-soft: #e4e6e8;
   --primary-soft-hover: #d5d7db;
+  --rail-ink: #8caede;
 }
 
 /* Dark theme. The background, the sidebar and the accent tint are sampled from the Style frame's
    dark preview; the rest is derived from them. The accent fill is kept; the accent ink is the
    lighter tone that stays readable on dark surfaces. */
 :root[data-theme="dark"] {
-  --bg: #1c1b19;
-  --sidebar: #262421;
-  --border: #3a3732;
-  --border-strong: #4a463f;
-  --surface: #2e2b26;
-  --primary: #0f5c56;
-  --primary-hover: #226964;
-  --primary-ink: #75d7cf;
-  --primary-soft: #1f4a45;
-  --primary-soft-hover: #285a54;
-  --track: #3a3732;
-  --text: #f2efe7;
-  --muted: #a8a296;
-  --faint: #9c968a;
+  --bg: #151413;
+  --sidebar: #1d1b19;
+  --border: #2c2926;
+  --border-strong: #3d3833;
+  --surface: #211f1c;
+  --primary: #b7410e;
+  --primary-hover: #c24f1d;
+  --primary-ink: #f2a77e;
+  --primary-soft: #3a2a22;
+  --primary-soft-hover: #4a3529;
+  --track: #2c2926;
+  --text: #ece6df;
+  --muted: #8f877e;
+  --faint: #857d74;
   --warning-bg: #3a2f12;
   --warning-text: #f2c76b;
   --error-bg: #3d1f1c;
   --error-text: #ff9e92;
   --danger-ink: #ff8a7d;
-  --highlight: #5a4a14;
-  --highlight-edge: #e9b824;
+  --highlight: #5a4214;
+  --highlight-edge: #d0602a;
   --overlay: rgba(0, 0, 0, 0.6);
   --tooltip: #f2efe7;
   --on-tooltip: #1c1b19;
@@ -136,6 +171,11 @@
   --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-dialog: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
+  --rail: #1d1b19;
+  --rail-text: #ece6df;
+  --rail-muted: #958d84;
+  --rail-border: #2c2926;
+  --rail-surface: #262320;
 }
 
 :root[data-theme="dark"][data-accent="blue"] {
@@ -146,12 +186,12 @@
   --primary-soft-hover: #293060;
 }
 
-:root[data-theme="dark"][data-accent="orange"] {
-  --primary: #a8502a;
-  --primary-hover: #af5e3b;
-  --primary-ink: #dea58c;
-  --primary-soft: #4b2d20;
-  --primary-soft-hover: #603a29;
+:root[data-theme="dark"][data-accent="green"] {
+  --primary: #0f5c56;
+  --primary-hover: #226964;
+  --primary-ink: #75d7cf;
+  --primary-soft: #1f4a45;
+  --primary-soft-hover: #285a54;
 }
 
 :root[data-theme="dark"][data-accent="purple"] {
@@ -385,8 +425,41 @@ svg.lucide {
   width: var(--sidebar-width);
   min-height: 0;
   padding: 16px 16px 16px;
-  border-right: 1px solid var(--border);
-  background: var(--sidebar);
+  border-right: 1px solid var(--rail-border);
+  background: var(--rail);
+  color: var(--text);
+  --text: var(--rail-text);
+  --muted: var(--rail-muted);
+  --faint: var(--rail-muted);
+  --border: var(--rail-border);
+  --border-strong: #52483f;
+  --surface: var(--rail-surface);
+  --row-hover: var(--rail-hover);
+  --primary-ink: var(--rail-ink);
+  --primary-soft: var(--rail-surface);
+  --primary-soft-hover: #3f3631;
+  --logo-t: var(--rail-ink);
+}
+
+.sidebar .chat-row.active {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Menus, dialogs and tooltips opened from inside the sidebar look as they do everywhere else. */
+.sidebar :is(.menu, .overlay, .tooltip) {
+  --text: var(--base-text);
+  --muted: var(--base-muted);
+  --faint: var(--base-faint);
+  --border: var(--base-border);
+  --border-strong: var(--base-border-strong);
+  --surface: var(--base-surface);
+  --row-hover: var(--base-row-hover);
+  --primary-ink: var(--base-primary-ink);
+  --primary-soft: var(--base-primary-soft);
+  --primary-soft-hover: var(--base-primary-soft-hover);
+  color: var(--text);
 }
 
 .brand {
@@ -543,6 +616,10 @@ svg.lucide {
   color: var(--muted);
 }
 
+.sidebar .chat-row.active .row-more {
+  color: inherit;
+}
+
 /* Projects: a folder row that opens to show its chats */
 
 .project-toggle {
@@ -614,6 +691,80 @@ svg.lucide {
   color: var(--muted);
   font-size: 12px;
   line-height: 18px;
+}
+
+/* Highlights: the saved parts of answers, under the project tree */
+.highlights {
+  flex: none;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.highlights-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.highlights-title {
+  flex: 1;
+}
+
+.highlights-list {
+  max-height: 33vh;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.highlight {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+.highlight:hover {
+  background: var(--row-hover);
+}
+
+.highlight-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.highlight-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.highlight-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-row.renaming {
@@ -1129,26 +1280,36 @@ svg.lucide {
   box-decoration-break: clone;
 }
 
-/* "Check source" next to a selection */
-.check-source {
+/* "Check source" and "Save" next to a selection */
+.selection-actions {
   position: fixed;
   z-index: 60;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: var(--shadow-menu);
+}
+
+.selection-actions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
   padding: 0 14px 0 11px;
   border: 0;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: var(--shadow-menu);
+  background: none;
   color: var(--on-primary);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
 
-.check-source:hover {
+.selection-actions button + button {
+  border-left: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
+}
+
+.selection-actions button:hover {
   background: var(--primary-hover);
 }
 
@@ -1492,7 +1653,8 @@ svg.lucide {
 }
 
 .composer-card:focus-within {
-  border-color: var(--primary-ink);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .composer textarea {
@@ -1923,10 +2085,10 @@ svg.lucide {
   background: var(--sidebar);
   box-shadow: var(--shadow-dialog);
   transform-origin: left 32px;
-  animation: source-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: source-pop var(--dur-slow) var(--ease-spring);
 }
 
-/* A tail: a wedge from a card's edge to what opened it, over the chat and under the cards. */
+/* A tail: a curve from a card's edge to what opened it, over the chat and under the cards. */
 .source-tail {
   position: absolute;
   z-index: 1;
@@ -1937,9 +2099,16 @@ svg.lucide {
   pointer-events: none;
 }
 
-/* A tail's neck: its part next to the card drawn again with the card, over the card's border and
-   shadow so the two read as one shape, and under a card in front. */
-.tail-neck {
+.source-tail path {
+  fill: none;
+  stroke: var(--primary-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* A tail's dot where it leaves the card, drawn with the card over its border, and under a card in
+   front. Its ring in the card's colour sets it off from the border. */
+.tail-dot {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1948,20 +2117,14 @@ svg.lucide {
   pointer-events: none;
 }
 
-.source-tail .fill,
-.tail-neck .fill {
-  fill: var(--surface); /* the header's, where it meets the card */
-}
-
-.source-tail .outline,
-.tail-neck .outline {
-  fill: none;
-  stroke: var(--border);
-  stroke-linejoin: round;
+.tail-dot circle {
+  fill: var(--primary-ink);
+  stroke: var(--sidebar);
+  stroke-width: 2;
 }
 
 .source-tail[data-hidden],
-.tail-neck[data-hidden] {
+.tail-dot[data-hidden] {
   display: none;
 }
 
@@ -2396,7 +2559,7 @@ svg.lucide {
   list-style: none;
 }
 
-.chat-search-results li {
+.chat-search-results li[role="option"] {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -2405,13 +2568,13 @@ svg.lucide {
   cursor: pointer;
 }
 
-.chat-search-results li > svg {
+.chat-search-results li[role="option"] > svg {
   flex: none;
   margin-top: 2px;
   color: var(--muted);
 }
 
-.chat-search-results li.active {
+.chat-search-results li[role="option"].active {
   background: var(--sidebar);
 }
 
@@ -2437,12 +2600,6 @@ svg.lucide {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.chat-search-project {
-  flex: none;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .chat-search-match {
@@ -2697,7 +2854,42 @@ svg.lucide {
 }
 
 .settings-section {
-  margin-top: 28px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.settings-advanced {
+  margin-top: 16px;
+}
+
+.settings-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings-advanced > summary::before {
+  content: "›" / "";
+  display: inline-block;
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-advanced > summary::before {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.settings-advanced[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .settings-heading {
@@ -3283,11 +3475,11 @@ svg.lucide {
 .tp-side {
   flex: none;
   width: 30px;
-  background: #efebe2;
+  background: #2a2522;
 }
 
 .tp-half[data-look="dark"] .tp-side {
-  background: #262421;
+  background: #1d1b19;
 }
 
 .tp-body {
@@ -3355,8 +3547,8 @@ svg.lucide {
   background: #2b3fd1;
 }
 
-.swatch[data-swatch="orange"] {
-  background: #a8502a;
+.swatch[data-swatch="rust"] {
+  background: #b7410e;
 }
 
 .swatch[data-swatch="purple"] {
@@ -3648,4 +3840,363 @@ svg.lucide {
 .viewer-more {
   display: flex;
   margin: 8px auto;
+}
+
+/* Rust redesign: bolder headings, and sources and keys in Plex Mono. Thai text in these
+   falls back to Plex Sans Thai through --font. */
+h1,
+h2 {
+  font-weight: 600;
+}
+
+.cite,
+.source-num,
+.source-label,
+.passage-label,
+.cite-preview-head,
+kbd {
+  font-family: var(--font-mono), var(--font);
+}
+
+.cite-preview {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  pointer-events: auto;
+}
+
+.cite-preview-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cite-preview-file {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cite-preview-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+mark.answer-backed {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px color-mix(in srgb, var(--primary) 55%, transparent);
+  text-underline-offset: 4px;
+}
+
+:root[data-theme="dark"] mark.answer-backed {
+  text-decoration-color: color-mix(in srgb, var(--primary-ink) 60%, transparent);
+}
+
+/* Motion ----------------------------------------------------------------------------------- */
+/* Quiet and short. Without the media query nothing moves: Windows' "animation effects" off
+   (prefers-reduced-motion) gets every element in its final state. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .cite-preview {
+    animation: pop var(--dur-base) var(--ease-spring) both;
+  }
+
+  /* The question and its answer as they come in */
+  .message.arriving {
+    animation: rise var(--dur-slow) var(--ease-spring) both;
+  }
+
+  /* The welcome and empty-chat hero, one line after another */
+  .hero > * {
+    animation: rise 460ms var(--ease-out) both;
+  }
+
+  .hero > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+
+  .hero > :nth-child(3) {
+    animation-delay: 140ms;
+  }
+
+  .hero > :nth-child(4) {
+    animation-delay: 210ms;
+  }
+
+  .hero > :nth-child(5) {
+    animation-delay: 280ms;
+  }
+
+  .overlay,
+  .drop-overlay {
+    animation: fade-in var(--dur-base) ease both;
+  }
+
+  /* A tail fades in when it shows, as its card opens or its target scrolls back into view. */
+  .source-tail,
+  .tail-dot {
+    animation: fade-in var(--dur-slow) var(--ease-out) both;
+  }
+
+  .dialog,
+  .drop-card {
+    animation: pop var(--dur-slow) var(--ease-spring) both;
+  }
+
+  .menu {
+    transform-origin: top center;
+    animation: menu-in var(--dur-base) var(--ease-spring) both;
+  }
+
+  .btn,
+  .icon-button,
+  .menu-item,
+  .menu-entry {
+    transition:
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      transform var(--dur-fast) ease;
+  }
+
+  .btn:active:not(:disabled),
+  .icon-button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .cite {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      transform 150ms var(--ease-out);
+  }
+
+  /* Exits: the closing copies useExitGhost leaves behind */
+  .overlay[data-state="closing"] {
+    animation: fade-out var(--dur-base) var(--ease-in) both;
+  }
+
+  .overlay[data-state="closing"] .dialog {
+    animation: pop-out var(--dur-base) var(--ease-in) both;
+  }
+
+  .menu[data-state="closing"] {
+    animation: menu-out var(--dur-fast) var(--ease-in) both;
+  }
+
+  /* Citation chips of the answer being written pop in as they appear */
+  .message.arriving .cite {
+    animation: cite-pop var(--dur-slow) var(--ease-spring) both;
+  }
+
+  /* The answer being written: its newest line fades in under a short mask */
+  .message.arriving .answer-text {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 0.9em), rgba(0, 0, 0, 0.35) 100%);
+  }
+
+  /* New rows in the sidebar lists, 30 ms apart, at most 8 */
+  .project-tree li,
+  .highlights-list li {
+    animation: rise var(--dur-base) var(--ease-out) both;
+  }
+
+  :is(.project-tree, .highlights-list) li:nth-child(2) { animation-delay: 30ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(3) { animation-delay: 60ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(4) { animation-delay: 90ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(5) { animation-delay: 120ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(6) { animation-delay: 150ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(7) { animation-delay: 180ms; }
+  :is(.project-tree, .highlights-list) li:nth-child(n + 8) { animation-delay: 210ms; }
+
+  /* Indexing: the bar eases to each value and shimmers while work goes on */
+  .progress-fill {
+    position: relative;
+    overflow: hidden;
+    transition: width var(--dur-slow) var(--ease-out);
+  }
+
+  .progress-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+
+  .cite:hover {
+    transform: translateY(-1px);
+  }
+
+  /* Chat and settings switches cross-fade the main area; the sidebar stays put */
+  :root[data-vt] .main {
+    view-transition-name: main;
+  }
+
+  ::view-transition-old(main) {
+    animation: vt-out var(--dur-base) var(--ease-in) both;
+  }
+
+  ::view-transition-new(main) {
+    animation: vt-in var(--dur-slow) var(--ease-out) both;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+}
+
+@keyframes cite-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.palette-group {
+  margin: 10px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-search-results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-search-results kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.first-run-rail {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  margin: 0 0 14px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.first-run-rail li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.first-run-rail li::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.first-run-rail li.done::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.first-run-rail li.current {
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.first-run-rail li.current::before {
+  border-color: var(--primary);
+}
+
+.first-run-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.first-run-rail li svg {
+  color: var(--primary-ink);
 }

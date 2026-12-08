@@ -213,6 +213,44 @@ describe("ChatView", () => {
     expect(root.querySelector(".dock-zone")).toBeNull();
   });
 
+  it("focuses the question box with Ctrl+L and toggles the source panel with Ctrl+\\, not under a dialog", async () => {
+    mockFetch({
+      "GET /api/chats/5": () =>
+        json({
+          ...chat,
+          messages: [
+            { id: 2, role: "assistant", content: "Three years [1].", provider: "local", model: "qwen", created_at: "t", sources: [source] },
+          ],
+        }),
+    });
+    view = await mount(<ChatView {...base} chatId={5} />);
+    const ctrl = async (code: string) => {
+      const event = new KeyboardEvent("keydown", { code, key: "x", ctrlKey: true, bubbles: true, cancelable: true });
+      await act(async () => {
+        document.body.dispatchEvent(event);
+      });
+      await settle();
+    };
+    const panel = () => view!.container.querySelector(".source-panel");
+    const box = view.container.querySelector<HTMLTextAreaElement>(".composer-card textarea");
+
+    const stub = document.createElement("div");
+    stub.setAttribute("role", "dialog");
+    document.body.appendChild(stub);
+    await ctrl("KeyL");
+    await ctrl("Backslash");
+    stub.remove();
+    expect(document.activeElement).not.toBe(box);
+    expect(panel()).toBeNull();
+
+    await ctrl("KeyL");
+    expect(document.activeElement).toBe(box);
+    await ctrl("Backslash");
+    expect(panel()).not.toBeNull();
+    await ctrl("Backslash");
+    expect(panel()).toBeNull();
+  });
+
   it("opens two sources at once, top and bottom, each docked or floating on its own", async () => {
     const second = { ...source, n: 2, file: "notes.txt", label: "lines 1-3", location: { kind: "text" } };
     mockFetch({

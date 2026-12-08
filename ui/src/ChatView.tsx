@@ -3,16 +3,18 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import AnswerText, { type Highlight } from "./AnswerText";
 import { api, attribute, streamAnswer } from "./api";
 import { attributionErrorText, errorText, projectErrorText } from "./apiErrors";
-import CheckSourceButton from "./CheckSourceButton";
+import SelectionActions from "./SelectionActions";
 import { splitCitations } from "./citations";
+import CitePreview from "./CitePreview";
 import Composer from "./Composer";
 import { type ContextUse, contextUse, savedContextUse } from "./ContextMeter";
 import DocumentViewer from "./DocumentViewer";
+import { dialogOpen, focusComposer } from "./focus";
 import { useT } from "./i18n";
 import logo from "./logo.svg";
 import { canThink, useModels } from "./models";
 import { isNotFound } from "./notFound";
-import { utf16ToCp } from "./offsets";
+import { cpToUtf16, utf16ToCp } from "./offsets";
 import { MIN_SELECTION, type Selected, sentenceBefore } from "./selection";
 import { useSettings } from "./settings";
 import SourceDock, { type DockCard } from "./SourceDock";
@@ -65,9 +67,22 @@ function endThought(thought: Thought | null): Thought | null {
 /** The open source and the answer it belongs to ("pending" for the one being streamed). */
 type Opened = { owner: number | "pending"; source: Source };
 
+/** A highlight to show: its message and span (code points). A new `key` shows it again. */
+export type Reveal = { messageId: number; start: number; end: number; key: number };
+
+/** How long an opened highlight stays marked, in ms. */
+const REVEAL_MS = 2000;
+/** How long the pointer rests on a chip before its preview opens, and how long the preview lingers. */
+const PREVIEW_DELAY_MS = 300;
+const PREVIEW_LEAVE_MS = 120;
+
 type Props = {
   chatId: number | null;
   collectionName?: string;
+  /** Save part of a saved answer as a highlight; offsets in code points. Left out: no Save. */
+  onSaveHighlight?: (messageId: number, start: number, end: number) => void;
+  /** A highlight opened from the sidebar: scrolled to and marked for a moment. */
+  reveal?: Reveal | null;
   /** Create the chat for its first question; `general` for a Chat-mode one (no home project). */
   createChat: (general: boolean) => Promise<number>;
   onBusyChange: (busy: boolean) => void;
@@ -130,6 +145,8 @@ export default function ChatView({
   chat,
   defaultProjectId = null,
   onChatChanged,
+  onSaveHighlight,
+  reveal,
 }: Props) {
   const t = useT();
   const { settings, update } = useSettings();
@@ -167,6 +184,31 @@ export default function ChatView({
   const scopeSaves = useRef<Promise<unknown>>(Promise.resolve()); // saves still in flight
   const asking = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+
+  // The opened highlight while it is marked (UTF-16 offsets), and the reveal already shown.
+  const [revealed, setRevealed] = useState<(Highlight & { messageId: number }) | null>(null);
+  const revealedKey = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!reveal || reveal.key === revealedKey.current || !detail || detail.id !== chatId) return;
+    const message = detail.messages.find((m) => m.id === reveal.messageId);
+    if (!message) return;
+    revealedKey.current = reveal.key;
+    setRevealed({
+      messageId: message.id,
+      start: cpToUtf16(message.content, reveal.start),
+      end: cpToUtf16(message.content, reveal.end),
+    });
+  }, [reveal, detail, chatId]);
+
+  useEffect(() => {
+    if (!revealed) return;
+    scroller.current
+      ?.querySelector(`[data-message-id="${revealed.messageId}"] mark.answer-hit`)
+      ?.scrollIntoView?.({ block: "center" });
+    const timer = window.setTimeout(() => setRevealed(null), REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealed]);
   const thinkAvailable = canThink(models, settings);
 
   // A model may have been downloaded or imported in Settings meanwhile.
@@ -501,7 +543,33 @@ export default function ChatView({
   // The span checked last stays marked in its answer while its card is open.
   const lastCheck = [...cards].sort((a, b) => b.used - a.used).find((card) => card.check)?.check;
   const highlightFor = (owner: number): Highlight | null =>
-    lastCheck?.messageId === owner ? { start: lastCheck.start, end: lastCheck.end } : null;
+    revealed?.messageId === owner
+      ? revealed
+      : lastCheck?.messageId === owner
+        ? { start: lastCheck.start, end: lastCheck.end }
+        : null;
+  // Ctrl+L puts the cursor in the question box and Ctrl+\ shows or hides the sources, also while
+  // an answer is written. Not under a dialog, and not while Settings covers the chat.
+  const toggleSources = useRef(() => {});
+  toggleSources.current = () => {
+    if (cards.length) return setCards([]);
+    const source = lastAnswer?.sources[0];
+    if (lastAnswer && source) openSource(lastAnswer.id, source);
+  };
+  useEffect(() => {
+    if (!visible) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.code !== "KeyL" && event.code !== "Backslash") return;
+      event.preventDefault();
+      if (dialogOpen()) return;
+      if (event.code === "KeyL") focusComposer();
+      else toggleSources.current();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [visible]);
+
   const dockCards: DockCard[] = cards.map((card) => {
     const owner = card.check?.messageId ?? card.opened?.owner ?? null;
     const ownerMessage = messages.find((message) => message.id === owner);
@@ -577,13 +645,23 @@ export default function ChatView({
                 highlight={highlightFor(message.id)}
                 onOpen={(source) => openSource(message.id, source)}
                 onCheck={(selected, n) => startCheck(message.id, selected, n)}
+                onSave={
+                  onSaveHighlight &&
+                  ((selected) =>
+                    onSaveHighlight(
+                      message.id,
+                      utf16ToCp(message.content, selected.start),
+                      utf16ToCp(message.content, selected.end),
+                    ))
+                }
                 onAskAnyway={message === lastAnswer ? askAgain : undefined}
               />
             ),
           )}
           {pending && (
             <>
-              <div className="message user">{pending.question}</div>
+              {/* Only the pending pair animates in: the saved copy that replaces it must not replay. */}
+              <div className="message user arriving">{pending.question}</div>
               {pending.text ||
               pending.done ||
               (pending.mode === "search" && pending.sources.length > 0) ? (
@@ -601,7 +679,7 @@ export default function ChatView({
                 />
               ) : (
                 !pending.error && (
-                  <div className="message assistant">
+                  <div className="message assistant arriving">
                     {pending.thought ? (
                       <Thinking thought={pending.thought} />
                     ) : (
@@ -831,6 +909,8 @@ type AnswerProps = {
   onOpen: (source: Source) => void;
   /** Check a part of the saved answer: a selection, or the sentence of a clicked chip (with `n`). */
   onCheck?: (selected: Selected, n: number | null) => void;
+  /** Save a selection of the saved answer as a highlight. */
+  onSave?: (selected: Selected) => void;
   /** Shown on a not-found reply: ask its question again in chat mode. */
   onAskAnyway?: () => void;
 };
@@ -854,12 +934,44 @@ function Answer({
   highlight = null,
   onOpen,
   onCheck,
+  onSave,
   onAskAnyway,
 }: AnswerProps) {
   const t = useT();
   const textRoot = useRef<HTMLDivElement>(null);
   // The project is named on a source only when the answer drew on more than one.
   const multi = spansProjects(sources);
+  const [preview, setPreview] = useState<{ n: number; index: number; anchor: HTMLElement } | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  function hoverCite(n: number, index: number, chip: HTMLElement | null) {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = chip
+      ? window.setTimeout(() => setPreview({ n, index, anchor: chip }), PREVIEW_DELAY_MS)
+      : window.setTimeout(() => setPreview(null), PREVIEW_LEAVE_MS);
+  }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  useEffect(() => {
+    if (!preview) return;
+    const close = () => setPreview(null);
+    // Capture, so Esc closing the preview does not also reach other Esc handlers.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Under a dialog, Esc belongs to the dialog: the preview goes, the event carries on.
+      if (!dialogOpen()) event.stopPropagation();
+      close();
+    };
+    document.addEventListener("keydown", escape, true);
+    // The card is fixed to where the chip was: any scroll (capture: the message list) or resize closes it.
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", escape, true);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [preview]);
+  const previewed = preview ? sourceOf(sources, preview.n) : null;
+  const backed = preview && previewed ? sentenceBefore(text, preview.index) : null;
   if (done && isNotFound(text, sources.length)) {
     return (
       <div className="message assistant">
@@ -904,7 +1016,7 @@ function Answer({
     );
   }
   return (
-    <div className="message assistant">
+    <div className="message assistant" data-message-id={messageId}>
       {thinking}
       {general && (
         <p className="answer-general">
@@ -917,8 +1029,13 @@ function Answer({
         text={text}
         sourceCount={sources.length}
         active={active}
-        highlight={highlight}
+        highlight={highlight ?? backed}
+        highlightClass={highlight ? undefined : backed ? "answer-backed" : undefined}
+        previewing={preview?.n}
+        onCiteHover={hoverCite}
         onCite={(n, index) => {
+          setPreview(null);
+          window.clearTimeout(hoverTimer.current);
           const source = sourceOf(sources, n);
           if (!source) return;
           if (messageId === undefined || !onCheck) return onOpen(source);
@@ -928,8 +1045,23 @@ function Answer({
           onCheck({ text: text.slice(start, end), start, end }, n);
         }}
       />
-      {messageId !== undefined && onCheck && !general && (
-        <CheckSourceButton rootRef={textRoot} content={text} onCheck={(selected) => onCheck(selected, null)} />
+      {preview && previewed && (
+        <CitePreview
+          file={shownFile(previewed, multi, t("source.projectNotes"))}
+          label={sourceLabel(previewed)}
+          text={previewed.text}
+          anchor={preview.anchor}
+          onEnter={() => window.clearTimeout(hoverTimer.current)}
+          onLeave={() => hoverCite(preview.n, preview.index, null)}
+        />
+      )}
+      {messageId !== undefined && (onSave || (onCheck && !general)) && (
+        <SelectionActions
+          rootRef={textRoot}
+          content={text}
+          onCheck={onCheck && !general ? (selected) => onCheck(selected, null) : undefined}
+          onSave={onSave}
+        />
       )}
       {sources.length > 0 && (
         <ul className="source-cards">

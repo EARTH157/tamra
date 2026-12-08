@@ -40,7 +40,7 @@ from tamra.llm.base import LLMError, ProviderError
 from tamra.models.catalog import ModelEntry
 from tamra.models.hardware import _is_integrated, recommend
 from tamra.models.manager import DownloadBusy, ImportRefused
-from tamra.store import Chat, NameTaken
+from tamra.store import Chat, Highlight, NameTaken
 from tamra.viewer import (
     MAX_SCALE,
     MIN_SCALE,
@@ -179,6 +179,17 @@ class AttributionBody(BaseModel):
     start: int | None = Field(default=None, ge=0)
 
 
+# The longest highlight, in code points: the same limit as a checked selection.
+MAX_HIGHLIGHT = 2000
+
+
+class HighlightBody(BaseModel):
+    message_id: int
+    # Where the saved part starts and ends in the message content, in code points.
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+
 class ApiKeyBody(BaseModel):
     provider: str = Field(max_length=40)
     key: str
@@ -261,6 +272,7 @@ def create_app(
 
     if core is not None:
         _add_routes(app, core)
+        _add_highlight_routes(app, core)
         _add_viewer_routes(app, core, open_external)
         _add_settings_routes(app, core)
         _add_model_routes(app, core)
@@ -330,6 +342,19 @@ def _chat_payload(chat: Chat) -> dict:
         "updated_at": chat.updated_at,
         "project_id": chat.collection_id,  # the home project; None for a chat made before any
         "scope": chat.scope,  # the project ids a question searches
+    }
+
+
+def _highlight_payload(highlight: Highlight) -> dict:
+    return {
+        "id": highlight.id,
+        "text": highlight.text,
+        "chat_id": highlight.chat_id,  # None once the chat is deleted
+        "message_id": highlight.message_id,
+        "start": highlight.start,
+        "end": highlight.end,
+        "chat_title": highlight.chat_title,
+        "created_at": highlight.created_at,
     }
 
 
@@ -585,6 +610,38 @@ def _viewer_error(e: ViewerError) -> HTTPException:
     if isinstance(e, Unreadable) and e.pdf:
         return HTTPException(status_code=422, detail="This PDF could not be read.")
     return HTTPException(status_code=422, detail="This file could not be read.")
+
+
+def _add_highlight_routes(app: FastAPI, core: Core) -> None:
+    @app.get("/api/highlights")
+    def list_highlights() -> dict:
+        return {"highlights": [_highlight_payload(h) for h in core.store.list_highlights()]}
+
+    @app.post("/api/highlights", status_code=201)
+    def save_highlight(body: HighlightBody) -> dict:
+        message = core.store.get_message(body.message_id)
+        if message is None:
+            raise HTTPException(status_code=404, detail="Message not found.")
+        if message.role != "assistant":
+            raise HTTPException(status_code=400, detail="Only an answer can be highlighted.")
+        # The text comes from the answer itself, so a client cannot save what it does not hold.
+        text = message.content[body.start : body.end]
+        if (
+            not body.start < body.end <= len(message.content)
+            or body.end - body.start > MAX_HIGHLIGHT
+            or not text.strip()
+        ):
+            raise HTTPException(status_code=400, detail="The selection is not part of this answer.")
+        saved = core.store.add_highlight(message.id, body.start, body.end, text)
+        if saved is None:  # the chat was deleted since the message was read
+            raise HTTPException(status_code=404, detail="Message not found.")
+        return _highlight_payload(saved)
+
+    @app.delete("/api/highlights/{highlight_id}", status_code=204)
+    def delete_highlight(highlight_id: int) -> Response:
+        if not core.store.delete_highlight(highlight_id):
+            raise HTTPException(status_code=404, detail="Highlight not found.")
+        return Response(status_code=204)
 
 
 def _add_viewer_routes(

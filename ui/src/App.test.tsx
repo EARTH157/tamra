@@ -46,6 +46,7 @@ function withChats(extra: Record<string, () => Response> = {}) {
   return mockFetch({
     "GET /api/projects": () => json({ projects: [contracts] }),
     "GET /api/chats": () => json({ chats: [lease] }),
+    "GET /api/highlights": () => json({ highlights: [] }),
     ...extra,
   });
 }
@@ -86,6 +87,7 @@ describe("App", () => {
     mockFetch({
       "GET /api/projects": () => json({ projects: [] }),
       "GET /api/chats": () => json({ chats: [] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
     });
     view = await mount(<App />);
     const text = view.container.textContent ?? "";
@@ -99,6 +101,36 @@ describe("App", () => {
     await click(buttonByText(view.container, "Choose a folder"));
     expect(dialog()?.textContent).toContain("New project");
     expect(dialog()?.querySelector('input[aria-label="Folder path"]')).not.toBeNull();
+  });
+
+  it("keeps the guide after the project is made, until the first question is asked", async () => {
+    let list: (typeof contracts)[] = [];
+    mockFetch({
+      "GET /api/settings": () => json(saved()),
+      "GET /api/projects": () => json({ projects: list }),
+      "POST /api/projects": () => {
+        list = [contracts];
+        return json(contracts, 201);
+      },
+      "GET /api/chats": () => json({ chats: [] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
+      "GET /api/models": () => json(modelsInfo()),
+    });
+    view = await mount(
+      <SettingsProvider>
+        <App />
+      </SettingsProvider>,
+    );
+    expect(view.container.textContent).toContain("Add your first project");
+    await click(buttonByText(view.container, "Choose a folder"));
+    await typeInto(dialog()?.querySelector('input[aria-label="Folder path"]') ?? null, "C:/c");
+    await click(buttonByText(dialog() as HTMLElement, "Create project"));
+    await settle();
+    expect(view.container.textContent).toContain("Your documents are ready");
+    expect(view.container.querySelector(".composer-card textarea")).toBeNull();
+    await click(buttonByText(view.container, "Ask your first question"));
+    await settle();
+    expect(view.container.querySelector(".composer-card textarea")).not.toBeNull();
   });
 
   it("shows the project, its chats and its index once a project exists", async () => {
@@ -134,11 +166,102 @@ describe("App", () => {
     );
   });
 
+  it("opens a highlight's chat from the sidebar at the highlight", async () => {
+    const saved = {
+      id: 1,
+      text: "Rent is due",
+      chat_id: lease.id,
+      message_id: 2,
+      start: 0,
+      end: 11,
+      chat_title: lease.title,
+      created_at: "2026-10-25T10:00:00+00:00",
+    };
+    const said = (id: number, role: string, content: string) => ({
+      id,
+      role,
+      content,
+      provider: null,
+      model: null,
+      created_at: "t",
+      sources: [],
+    });
+    withChats({
+      "GET /api/highlights": () => json({ highlights: [saved] }),
+      [`GET /api/chats/${lease.id}`]: () =>
+        json({
+          ...lease,
+          messages: [said(1, "user", "Rent?"), said(2, "assistant", "Rent is due on the 1st.")],
+          context: null,
+        }),
+    });
+    view = await mount(<App />);
+    await click(view.container.querySelector("button.highlight-body"));
+    expect(view.container.querySelector("mark.answer-hit")?.textContent).toBe("Rent is due");
+  });
+
+  it("saves a selection of an answer as a highlight and deletes it from the sidebar", async () => {
+    const kept = {
+      id: 7,
+      text: "Rent is due",
+      chat_id: lease.id,
+      message_id: 2,
+      start: 0,
+      end: 11,
+      chat_title: lease.title,
+      created_at: "2026-10-25T10:00:00+00:00",
+    };
+    const said = (id: number, role: string, content: string) => ({
+      id,
+      role,
+      content,
+      provider: null,
+      model: null,
+      created_at: "t",
+      sources: [],
+    });
+    const calls = withChats({
+      [`GET /api/chats/${lease.id}`]: () =>
+        json({
+          ...lease,
+          messages: [said(1, "user", "Rent?"), said(2, "assistant", "Rent is due on the 1st.")],
+          context: null,
+        }),
+      "POST /api/highlights": () => json(kept, 201),
+      "DELETE /api/highlights/7": () => new Response(null, { status: 204 }),
+    });
+    view = await mount(<App />);
+    await click(view.container.querySelector(".chat-title"));
+    const span = view.container.querySelector(".answer-text span[data-start]")!;
+    const range = document.createRange();
+    range.setStart(span.firstChild!, 0);
+    range.setEnd(span.firstChild!, 11); // "Rent is due"
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    await click(buttonByText(view.container, "Save"));
+    expect(calls.find((call) => call.key === "POST /api/highlights")?.body).toEqual({
+      message_id: 2,
+      start: 0,
+      end: 11,
+    });
+    expect(view.container.querySelector(".highlight-text")?.textContent).toBe("Rent is due");
+    await click(view.container.querySelector('button[aria-label="Options for this highlight"]'));
+    await click(buttonByText(document.body, "Delete"));
+    await click(buttonByText(document.body, "Delete highlight"));
+    expect(view.container.querySelector(".highlight-text")).toBeNull();
+    expect(calls.map((call) => call.key)).toContain("DELETE /api/highlights/7");
+    window.getSelection()?.removeAllRanges();
+  });
+
   it("searches the chats with Ctrl+K and opens the one chosen with Enter", async () => {
     const leave = { ...lease, id: 5, title: "Leave policy" };
     const calls = mockFetch({
       "GET /api/projects": () => json({ projects: [contracts] }),
       "GET /api/chats": () => json({ chats: [lease, leave] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
       "GET /api/chats/search?q=rent": () =>
         json({ chats: [{ ...leave, match: "…the monthly rent is 18,500 baht…" }] }),
       "GET /api/chats/5": () => json({ ...leave, messages: [], context: null }),
@@ -146,8 +269,8 @@ describe("App", () => {
     view = await mount(<App />);
     const event = await ctrl("KeyK", "า"); // the K key on a Thai layout
     expect(event.defaultPrevented).toBe(true);
-    expect(dialog()?.querySelector("h2")?.textContent).toBe("Search chats");
-    const names = () => [...document.querySelectorAll(".chat-search-name")].map((el) => el.textContent);
+    expect(dialog()?.querySelector("h2")?.textContent).toBe("Search");
+    const names = () => [...document.querySelectorAll(".chat-search-results > li:first-child .chat-search-name")].map((el) => el.textContent);
     expect(names()).toEqual(["Lease length", "Leave policy"]); // recent first, before typing
     const input = document.querySelector<HTMLInputElement>(".chat-search-field input");
     await typeInto(input, "rent");
@@ -159,10 +282,42 @@ describe("App", () => {
     expect(document.querySelector(".chat-search-match")?.textContent).toBe(
       "…the monthly rent is 18,500 baht…",
     );
-    expect(document.querySelector(".chat-search-project")?.textContent).toBe("Contracts");
     await press(input, "Enter");
     expect(dialog()).toBeNull();
     expect(calls.map((call) => call.key)).toContain("GET /api/chats/5");
+  });
+
+  it("opens Settings on the AI model tab with Ctrl+, even while nothing else can start", async () => {
+    withChats();
+    view = await mount(<App />);
+    expect((await ctrl("Comma", ",")).defaultPrevented).toBe(true);
+    expect(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("AI model");
+  });
+
+  it("finds a setting in the palette and opens it", async () => {
+    withChats({ "GET /api/chats/search?q=style": () => json({ chats: [] }) });
+    view = await mount(<App />);
+    await ctrl("KeyK", "k");
+    const input = document.querySelector<HTMLInputElement>(".chat-search-field input");
+    await typeInto(input, "style");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    await settle();
+    await press(input, "Enter");
+    expect(dialog()).toBeNull();
+    expect(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Style");
+  });
+
+  it("ignores shortcuts while a dialog the app does not track is open", async () => {
+    withChats();
+    view = await mount(<App />);
+    const stub = document.createElement("div");
+    stub.setAttribute("role", "dialog");
+    document.body.appendChild(stub);
+    await ctrl("KeyK", "k");
+    stub.remove();
+    expect(document.querySelector(".chat-search-field")).toBeNull();
   });
 
   it("starts a new chat with Ctrl+N, and leaves plain keys alone", async () => {
@@ -291,6 +446,7 @@ describe("App", () => {
         return json({ projects: [contracts] });
       },
       "GET /api/chats": () => json({ chats: [lease] }),
+      "GET /api/highlights": () => json({ highlights: [] }),
     });
     view = await mount(<App />);
     const banner = view.container.querySelector('[role="alert"]');
@@ -373,6 +529,8 @@ describe("Settings in the app", () => {
     await click(settingsButton());
     expect(view!.container.querySelector(".settings h1")?.textContent).toBe("Settings");
     expect(settingsButton()?.getAttribute("aria-current")).toBe("page");
+    expect(view!.container.textContent).toContain("Choose where answers are generated.");
+    await click(buttonByText(view!.container, "General"));
     expect(view!.container.textContent).toContain("Interface language");
     await click(view!.container.querySelector('button[title="Lease length"]'));
     expect(view!.container.querySelector(".settings")).toBeNull();
@@ -488,6 +646,7 @@ describe("Settings in the app", () => {
     await click(view!.container.querySelector('button[title="Lease length"]'));
     expect(view!.container.querySelector(".chat-row.active")).not.toBeNull();
     await click(settingsButton());
+    await click(buttonByText(view!.container, "General"));
     expect(view!.container.textContent).toContain("1 chat saved on this computer");
     await click(buttonByText(view!.container, "Delete all chats"));
     await click(buttonByText(dialog()!, "Delete all chats"));

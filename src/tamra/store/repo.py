@@ -17,6 +17,7 @@ from tamra.store.models import (
     ChunkRecord,
     Collection,
     FileRecord,
+    Highlight,
     MessageRecord,
     OcrPage,
     SourceRecord,
@@ -728,6 +729,17 @@ class Store:
             ).fetchall()
         return MessageRecord(*row, sources=tuple(_source(r) for r in source_rows))
 
+    def question_for(self, message_id: int) -> str | None:
+        """The question an answer replies to: the chat's last user message before it."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT q.content FROM messages a JOIN messages q ON q.chat_id = a.chat_id"
+                " WHERE a.id = ? AND q.role = 'user' AND q.id < a.id"
+                " ORDER BY q.id DESC LIMIT 1",
+                (message_id,),
+            ).fetchone()
+        return row[0] if row else None
+
     def list_messages(self, chat_id: int) -> list[MessageRecord]:
         with self._lock:
             rows = self._conn.execute(
@@ -746,3 +758,40 @@ class Store:
         for row in source_rows:
             sources.setdefault(row[0], []).append(_source(row[1:]))
         return [MessageRecord(*row, sources=tuple(sources.get(row[0], ()))) for row in rows]
+
+    # Highlights -----------------------------------------------------------------------------
+
+    def _highlights(self, where: str = "", params: tuple = ()) -> list[Highlight]:
+        """Highlights (newest first), each with its chat's current title while the chat exists."""
+        rows = self._conn.execute(
+            "SELECT h.id, h.text, h.chat_id, h.message_id, h.span_start, h.span_end,"
+            " COALESCE(c.title, h.chat_title), h.created_at"
+            f" FROM highlights h LEFT JOIN chats c ON c.id = h.chat_id{where}"
+            " ORDER BY h.id DESC",
+            params,
+        ).fetchall()
+        return [Highlight(*row) for row in rows]
+
+    def add_highlight(self, message_id: int, start: int, end: int, text: str) -> Highlight | None:
+        """Save part of an answer for the user; None if the message is unknown."""
+        created = _now()
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
+                "INSERT INTO highlights"
+                " (text, chat_id, message_id, span_start, span_end, chat_title, created_at)"
+                " SELECT ?, m.chat_id, m.id, ?, ?, c.title, ? FROM messages m"
+                " JOIN chats c ON c.id = m.chat_id WHERE m.id = ?",
+                (text, start, end, created, message_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+            return self._highlights(" WHERE h.id = ?", (cursor.lastrowid,))[0]
+
+    def list_highlights(self) -> list[Highlight]:
+        with self._lock:
+            return self._highlights()
+
+    def delete_highlight(self, highlight_id: int) -> bool:
+        with self._lock, self._conn:
+            cursor = self._conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
+        return cursor.rowcount > 0

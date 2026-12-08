@@ -1,6 +1,6 @@
 import sqlite3
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 _V1 = """
 CREATE TABLE collections (
@@ -129,6 +129,26 @@ _V6 = """
 ALTER TABLE collections ADD COLUMN notes TEXT NOT NULL DEFAULT '';
 """
 
+# v7: highlights, the parts of answers the user saved (highlights spec). A highlight outlives its
+# chat: the ids become null and the trigger keeps the title the chat had when it was deleted.
+_V7 = """
+CREATE TABLE highlights (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL,
+    message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+    span_start INTEGER NOT NULL,
+    span_end INTEGER NOT NULL,
+    chat_title TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX highlights_by_chat ON highlights(chat_id);
+CREATE INDEX highlights_by_message ON highlights(message_id);
+CREATE TRIGGER chats_before_delete BEFORE DELETE ON chats BEGIN
+    UPDATE highlights SET chat_title = old.title WHERE chat_id = old.id;
+END;
+"""
+
 
 def _run_in_transaction(conn: sqlite3.Connection, script: str, version: int) -> None:
     try:
@@ -147,6 +167,6 @@ def migrate(conn: sqlite3.Connection) -> None:
         raise RuntimeError(
             f"database schema {version} is newer than this version of Tamra ({SCHEMA_VERSION})"
         )
-    steps = [_V1, _V2, _V3, _V4, _V5, _V6]  # steps[n] upgrades schema n to n + 1
+    steps = [_V1, _V2, _V3, _V4, _V5, _V6, _V7]  # steps[n] upgrades schema n to n + 1
     if version < SCHEMA_VERSION:
         _run_in_transaction(conn, "\n".join(steps[version:]), SCHEMA_VERSION)

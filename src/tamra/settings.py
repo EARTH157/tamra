@@ -14,9 +14,17 @@ Mode = Literal["local", "api"]
 ApiProvider = Literal["anthropic", "openai"]
 Language = Literal["en", "th"]
 Theme = Literal["light", "dark", "system"]
-Accent = Literal["green", "blue", "orange", "purple", "slate"]
+Accent = Literal["rust", "green", "blue", "purple", "slate"]
 TextSize = Literal["small", "default", "large"]
 Spacing = Literal["comfortable", "compact"]
+Paper = Literal["a4", "letter"]
+Orientation = Literal["portrait", "landscape"]
+
+# The exported answer's page and header (export spec §3), remembered between exports.
+EXPORT_MARGIN_MM = (10, 40)  # inclusive
+EXPORT_FONT_PT = (9, 16)
+EXPORT_ORG_CHARS = 200
+EXPORT_NOTE_CHARS = 500
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -44,12 +52,19 @@ class Settings:
     api_base_url: str = ""
     language: Language = "en"
     theme: Theme = "light"
-    accent: Accent = "green"
+    accent: Accent = "rust"
     text_size: TextSize = "default"
     spacing: Spacing = "comfortable"
     ask_before_delete: bool = True
     # AI apps (MCP) may search every project while Tamra is open; checked on every MCP request.
     mcp_enabled: bool = False
+    export_paper: Paper = "a4"
+    export_orientation: Orientation = "portrait"
+    export_margin_mm: int = 20
+    export_font_pt: int = 11
+    export_org: str = ""
+    export_note: str = ""
+    export_logo: bool = False
 
 
 _CHOICES: dict[str, tuple[str, ...]] = {
@@ -58,10 +73,14 @@ _CHOICES: dict[str, tuple[str, ...]] = {
     "api_provider": ("anthropic", "openai"),
     "language": ("en", "th"),
     "theme": ("light", "dark", "system"),
-    "accent": ("green", "blue", "orange", "purple", "slate"),
+    "accent": ("rust", "green", "blue", "purple", "slate"),
     "text_size": ("small", "default", "large"),
     "spacing": ("comfortable", "compact"),
+    "export_paper": ("a4", "letter"),
+    "export_orientation": ("portrait", "landscape"),
 }
+_RANGES = {"export_margin_mm": EXPORT_MARGIN_MM, "export_font_pt": EXPORT_FONT_PT}
+_MAX_CHARS = {"export_org": EXPORT_ORG_CHARS, "export_note": EXPORT_NOTE_CHARS}
 
 
 def _is_valid_base_url(value: object) -> bool:
@@ -109,8 +128,13 @@ def _is_link(value: object) -> bool:
 def _is_valid(field: str, value: object) -> bool:
     if field in _CHOICES:
         return isinstance(value, str) and value in _CHOICES[field]
-    if field in ("ask_before_delete", "mcp_enabled"):
+    if field in ("ask_before_delete", "mcp_enabled", "export_logo"):
         return isinstance(value, bool)
+    if field in _RANGES:
+        low, high = _RANGES[field]
+        return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+    if field in _MAX_CHARS:
+        return isinstance(value, str) and len(value) <= _MAX_CHARS[field]
     if field == "local_model_id":
         return value is None or (isinstance(value, str) and value != "")
     if field == "api_model":
@@ -128,6 +152,8 @@ _FIELDS = tuple(f.name for f in dataclasses.fields(Settings))
 def load_settings(store: Store) -> Settings:
     """The stored settings; unknown keys are ignored and invalid values fall back to defaults."""
     stored = store.all_settings()
+    if stored.get("accent") == "orange":
+        stored = {**stored, "accent": "rust"}  # "orange" was renamed "rust" in the Rust redesign
     valid = {k: v for k, v in stored.items() if k in _FIELDS and _is_valid(k, v)}
     if "linked_models" in valid:
         valid["linked_models"] = tuple(valid["linked_models"])  # stored as a JSON list

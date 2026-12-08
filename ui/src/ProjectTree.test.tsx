@@ -59,6 +59,7 @@ function boot(core: Core, extra: Record<string, () => Response> = {}): Call[] {
   return mockFetch({
     "GET /api/projects": () => json({ projects: core.projects }),
     "GET /api/chats": () => json({ chats: core.chats }),
+    "GET /api/highlights": () => json({ highlights: [] }),
     ...extra,
   });
 }

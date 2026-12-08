@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useExitGhost } from "./motion";
 
 const GAP = 3; // between the ⋯ button and the menu
 const MARGIN = 8; // the menu keeps this far from the window edges
@@ -44,6 +45,7 @@ function step(menu: HTMLElement | null, by: number) {
  */
 export default function RowMenu({ above, below, left, label, heading, onClose, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  useExitGhost(box);
   const [place, setPlace] = useState({ top: below + GAP, left });
 
   useLayoutEffect(() => {
