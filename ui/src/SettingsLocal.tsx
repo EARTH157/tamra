@@ -119,6 +119,7 @@ type ImportNote = { ok: boolean; text: string };
 /** Import a model file: pick it, or type its path where there is no file picker. */
 export function ImportModel({ refresh }: Pick<ModelsApi, "refresh">) {
   const t = useT();
+  const { settings } = useSettings();
   const [typing, setTyping] = useState(false); // no file picker here: ask for the path instead
   const [path, setPath] = useState("");
   const [importing, setImporting] = useState(false);
@@ -185,7 +186,11 @@ export function ImportModel({ refresh }: Pick<ModelsApi, "refresh">) {
           <label className="path-field">
             <input
               aria-label={t("settings.importPathLabel")}
-              placeholder={t("settings.importPathPlaceholder")}
+              placeholder={t(
+                settings.platform === "linux"
+                  ? "settings.importPathPlaceholder.linux"
+                  : "settings.importPathPlaceholder",
+              )}
               value={path}
               onChange={(e) => setPath(e.target.value)}
               data-autofocus
