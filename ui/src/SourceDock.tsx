@@ -28,11 +28,10 @@ const HEADER_HEIGHT = 65;
 /** How short a floating card can be made, and how tall it starts at most. */
 const FLOAT_MIN_HEIGHT = 240;
 const FLOAT_HEIGHT = 640;
-/** Half the height of a tail where it meets its card, and how far that stays from its corners. */
-const TAIL_HALF = 20;
-const TAIL_INSET = TAIL_HALF + 20;
-/** How far out from its card a tail is drawn with the card, over the card's border and shadow. */
-const NECK = 16;
+/** How far a tail meeting a card's top or bottom stays from its corners. */
+const TAIL_INSET = 40;
+/** How far out from its card a tail bends toward its target. */
+const BEND = 40;
 
 /** Where a floating card is, from the chat's top left, and its size, in CSS pixels. */
 type FloatAt = { x: number; y: number; w: number; h: number };
@@ -71,9 +70,9 @@ type Props = {
 };
 
 /**
- * Point a card at what opened it with its tail, a wedge from the card's side facing it (the left
- * one while docked) to a point there. It hides while that is scrolled out of view or under the card.
- * `panel` is the card's slot, which the card fills.
+ * Point a card at what opened it with its tail, a curve from the card's side facing it (the left
+ * one while docked) to a point there, with a dot where it leaves the card. It hides while that is
+ * scrolled out of view or under the card. `panel` is the card's slot, which the card fills.
  */
 function pointTail(
   root: HTMLElement,
@@ -99,23 +98,21 @@ function pointTail(
             : at.top > box.bottom
               ? "bottom"
               : null;
-  // Where it meets the card: beside the header on the left or right, so every tail is the header's
-  // colour; across from its target on the top or bottom, clear of the round corners.
+  // Where it leaves the card: beside the header on the left or right; across from its target on
+  // the top or bottom, clear of the round corners.
   const upright = side === "left" || side === "right";
   const [from, to] = upright ? [box.top, box.bottom] : [box.left, box.right];
   const mid = at ? (upright ? (at.top + at.bottom) / 2 : (at.left + at.right) / 2) : 0;
   const centre = upright
     ? box.top + HEADER_HEIGHT / 2 + 4 // below the top corner's curve
     : Math.min(Math.max(mid, from + TAIL_INSET), to - TAIL_INSET);
-  // The wedge runs over the chat and under the cards, so the card lies over its base. Its short
-  // neck next to the card is drawn again with the card, over the card's border and shadow, so the
-  // two read as one shape.
-  const neck = panel.querySelector<SVGElement>(":scope > .tail-neck");
+  // The curve runs over the chat and under the cards; its dot is drawn with the card, over the
+  // card's border, and under a card in front.
+  const dot = panel.querySelector<SVGElement>(":scope > .tail-dot");
   tail.toggleAttribute("data-hidden", !side);
-  neck?.toggleAttribute("data-hidden", !side);
+  dot?.toggleAttribute("data-hidden", !side);
   if (!at || !side) return;
   const edge = { left: box.left, right: box.right, top: box.top, bottom: box.bottom }[side];
-  const inward = side === "left" || side === "top" ? 1 : -1;
   const tip = {
     left: [at.right + 4, mid],
     right: [at.left - 4, mid],
@@ -123,28 +120,21 @@ function pointTail(
     bottom: [mid, at.top - 4],
   }[side] as Point;
   const xy = (along: number, out: number): Point => (upright ? [out, along] : [along, out]);
-  const [a, b] = [xy(centre - TAIL_HALF, edge), xy(centre + TAIL_HALF, edge)];
+  // It leaves the card and reaches its target square to each, bending close to the card: there
+  // the chat is mostly empty, and it meets the target along its own line, clear of the lines above.
+  const gap = (upright ? tip[0] : tip[1]) - edge;
+  const bend = edge + Math.sign(gap) * Math.min(Math.abs(gap) / 2, BEND);
+  const start = xy(centre, edge);
   const area = root.getBoundingClientRect();
-  const [fill, outline] = tail.querySelectorAll("path");
-  fill?.setAttribute("d", pathOf([tip, a, b], [area.left, area.top], true));
-  outline?.setAttribute("d", pathOf([a, tip, b], [area.left, area.top]));
-  if (!neck) return;
-  // The neck: the wedge's first NECK pixels out from the card, reaching 2px in over its border.
-  const t = Math.min(1, NECK / Math.max(1, Math.abs((upright ? tip[0] : tip[1]) - edge)));
-  const toward = ([x, y]: Point): Point => [x + (tip[0] - x) * t, y + (tip[1] - y) * t];
-  const inside = ([x, y]: Point): Point => (upright ? [x + 2 * inward, y] : [x, y + 2 * inward]);
-  const corner: Point = [box.left, box.top];
-  const [neckFill, neckOutline] = neck.querySelectorAll("path");
-  neckFill?.setAttribute("d", pathOf([inside(a), toward(a), toward(b), inside(b)], corner, true));
-  neckOutline?.setAttribute("d", pathOf([a, toward(a)], corner) + pathOf([b, toward(b)], corner));
+  const [x, y] = [area.left, area.top];
+  const curve = [start, xy(centre, bend), xy(mid, bend), tip].map(([px, py]) => `${px - x} ${py - y}`);
+  tail.querySelector("path")?.setAttribute("d", `M${curve[0]}C${curve.slice(1).join(" ")}`);
+  const circle = dot?.querySelector("circle");
+  circle?.setAttribute("cx", `${start[0] - box.left}`);
+  circle?.setAttribute("cy", `${start[1] - box.top}`);
 }
 
 type Point = [number, number];
-
-/** An SVG path through points given in the window, drawn from `origin`. */
-function pathOf(points: Point[], [left, top]: Point, close = false): string {
-  return `M${points.map(([x, y]) => `${x - left} ${y - top}`).join("L")}${close ? "Z" : ""}`;
-}
 
 /**
  * The open source cards beside the chat: docked in a column at its right (one, or two split top
@@ -356,9 +346,8 @@ export default function SourceDock({ cards, root, list, onUse }: Props) {
   const slots: ReactNode[] = docked.map((card) => (
     <div key={card.key} className="card-slot" data-card={card.key} onPointerDownCapture={() => onUse(card.key)}>
       {card.panel(place(card.key))}
-      <svg className="tail-neck" aria-hidden="true">
-        <path className="fill" />
-        <path className="outline" />
+      <svg className="tail-dot" aria-hidden="true">
+        <circle r="4" />
       </svg>
     </div>
   ));
@@ -423,17 +412,15 @@ export default function SourceDock({ cards, root, list, onUse }: Props) {
             onPointerDownCapture={() => onUse(card.key)}
           >
             {card.panel(place(card.key))}
-            <svg className="tail-neck" aria-hidden="true">
-              <path className="fill" />
-              <path className="outline" />
+            <svg className="tail-dot" aria-hidden="true">
+              <circle r="4" />
             </svg>
           </div>
         );
       })}
       {cards.map((card) => (
         <svg key={card.key} className="source-tail" data-card={card.key} aria-hidden="true">
-          <path className="fill" />
-          <path className="outline" />
+          <path />
         </svg>
       ))}
     </>

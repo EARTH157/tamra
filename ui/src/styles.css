@@ -2088,7 +2088,7 @@ svg.lucide {
   animation: source-pop var(--dur-slow) var(--ease-spring);
 }
 
-/* A tail: a wedge from a card's edge to what opened it, over the chat and under the cards. */
+/* A tail: a curve from a card's edge to what opened it, over the chat and under the cards. */
 .source-tail {
   position: absolute;
   z-index: 1;
@@ -2099,9 +2099,16 @@ svg.lucide {
   pointer-events: none;
 }
 
-/* A tail's neck: its part next to the card drawn again with the card, over the card's border and
-   shadow so the two read as one shape, and under a card in front. */
-.tail-neck {
+.source-tail path {
+  fill: none;
+  stroke: var(--primary-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* A tail's dot where it leaves the card, drawn with the card over its border, and under a card in
+   front. Its ring in the card's colour sets it off from the border. */
+.tail-dot {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2110,20 +2117,14 @@ svg.lucide {
   pointer-events: none;
 }
 
-.source-tail .fill,
-.tail-neck .fill {
-  fill: var(--surface); /* the header's, where it meets the card */
-}
-
-.source-tail .outline,
-.tail-neck .outline {
-  fill: none;
-  stroke: var(--border);
-  stroke-linejoin: round;
+.tail-dot circle {
+  fill: var(--primary-ink);
+  stroke: var(--sidebar);
+  stroke-width: 2;
 }
 
 .source-tail[data-hidden],
-.tail-neck[data-hidden] {
+.tail-dot[data-hidden] {
   display: none;
 }
 
@@ -3940,6 +3941,12 @@ mark.answer-backed {
   .overlay,
   .drop-overlay {
     animation: fade-in var(--dur-base) ease both;
+  }
+
+  /* A tail fades in when it shows, as its card opens or its target scrolls back into view. */
+  .source-tail,
+  .tail-dot {
+    animation: fade-in var(--dur-slow) var(--ease-out) both;
   }
 
   .dialog,
