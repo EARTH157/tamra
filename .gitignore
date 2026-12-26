@@ -24,3 +24,8 @@ ui/dist/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Rust / Tauri
+/target
+src-tauri/target
+src-tauri/gen/schemas/

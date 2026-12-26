@@ -1,0 +1,61 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tamra-store",
+    "crates/tamra-ingest",
+    "crates/tamra-search",
+    "crates/tamra-llm",
+    "crates/tamra-core",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "2.0.0-alpha.1"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# Serialization & errors
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Async & parallelism
+tokio = { version = "1", features = ["full"] }
+rayon = "1"
+futures-util = "0.3"
+async-trait = "0.1"
+
+# Storage (SQLite WAL + FTS5 trigram + sqlite-vec)
+rusqlite = { version = "0.32", features = ["bundled", "vtab", "functions", "load_extension"] }
+sqlite-vec = "0.1.9"
+
+# Document parsing (Apache-2.0 / MIT compatible)
+zip = { version = "4", default-features = false, features = ["deflate"] }
+quick-xml = "0.37"
+calamine = "0.30"
+csv = "1"
+walkdir = "2"
+
+# Hashing, IDs, time
+sha2 = "0.10"
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+subtle = "2"
+
+# HTTP client & local bridge
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+
+# Internal crates
+tamra-store = { path = "crates/tamra-store" }
+tamra-ingest = { path = "crates/tamra-ingest" }
+tamra-search = { path = "crates/tamra-search" }
+tamra-llm = { path = "crates/tamra-llm" }
+tamra-core = { path = "crates/tamra-core" }
+
+# Test utilities
+tempfile = "3"
