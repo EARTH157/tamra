@@ -12,24 +12,24 @@ Tamra 2.0 ships in 4 incremental, verifiable phases so existing Python tests and
 
 ## Phase 1: Rust Core + Tauri 2 Foundation (Current Phase)
 
-### Phase 1a — Pure-Rust Core Workspace & Tauri Shell (This Milestone)
+### Phase 1a — Pure-Rust Core Workspace & Tauri Shell (Completed)
 - [x] Create `v2-rust-tauri` branch and document approved architecture/UI specs.
-- [ ] Root `Cargo.toml` workspace with Apache-2.0/MIT crates (`rustls-tls`, zero GPL/AGPL).
-- [ ] `crates/tamra-store`: exact v1–v7 DDL + v8 migration (`workspace_mode`, `file_kind`, `page_count`, `messages.thinking`, `messages.usage_json`, `chat_files`, `messages_fts`), `sqlite-vec` auto-extension, WAL reader/writer split, stale-source detection.
-- [ ] `crates/tamra-ingest`: `FileKind` + extended formats (`.pdf`, `.docx`, `.xlsx`, `.xls`, `.csv`, `.pptx`, `.png`, `.jpg`, `.jpeg`, `.tiff`, `.tif`, `.txt`, `.md`), pure-Rust `thai_echoes()` guard, DOCX/XLSX/CSV/PPTX/Text parsers, single-pass chunker, `rayon` parallel folder scanner, `PdfBackend`/`OcrBackend` traits.
-- [ ] `crates/tamra-search`: TH/ZH/EN trigram FTS query builder, hybrid RRF fusion (`RRF_K = 60`), Stage-1 attribution + Thai/Arabic number normalization & `detect_number_mismatches`, Stage-2 strict JSON claim verification & contradiction prompts/parsers.
-- [ ] `crates/tamra-llm`: async `LlmProvider`, valid presets (Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama, LM Studio), fixed conditional thinking SSE parsers, mirrored remote `catalog.json`, Apple Silicon Metal + iGPU prompt-speed guard, `MemoryManager` idle eviction.
-- [ ] `crates/tamra-core`: structured `TamraError` codes, v1 -> v2 settings migration, `CoreEvent` broadcast bus, Managed Workspace Vault vs. Read-Only Linked Folder enforcement, token-gated Axum HTTP + MCP bridge.
-- [ ] `src-tauri`: Tauri 2 shell (`single-instance` focus, `dialog`, `opener`, updater stub, `tamra://event` bridge, IPC commands).
+- [x] Root `Cargo.toml` workspace with Apache-2.0/MIT crates (`rustls-tls`, zero GPL/AGPL).
+- [x] `crates/tamra-store`: exact v1–v7 DDL + v8 migration (`workspace_mode`, `file_kind`, `page_count`, `messages.thinking`, `messages.usage_json`, `chat_files`, `messages_fts`), `sqlite-vec` auto-extension, WAL reader/writer split, stale-source detection.
+- [x] `crates/tamra-ingest`: `FileKind` + extended formats (`.pdf`, `.docx`, `.xlsx`, `.xls`, `.csv`, `.pptx`, `.png`, `.jpg`, `.jpeg`, `.tiff`, `.tif`, `.txt`, `.md`), pure-Rust `thai_echoes()` guard, DOCX/XLSX/CSV/PPTX/Text parsers, single-pass chunker, `rayon` parallel folder scanner, `PdfBackend`/`OcrBackend` traits.
+- [x] `crates/tamra-search`: TH/ZH/EN trigram FTS query builder, hybrid RRF fusion (`RRF_K = 60`), Stage-1 attribution + Thai/Arabic number normalization & `detect_number_mismatches`, Stage-2 strict JSON claim verification & contradiction prompts/parsers.
+- [x] `crates/tamra-llm`: async `LlmProvider`, valid presets (Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama, LM Studio), fixed conditional thinking SSE parsers, mirrored remote `catalog.json`, Apple Silicon Metal + iGPU prompt-speed guard, `MemoryManager` idle eviction.
+- [x] `crates/tamra-core`: structured `TamraError` codes, v1 -> v2 settings migration, `CoreEvent` broadcast bus, Managed Workspace Vault vs. Read-Only Linked Folder enforcement, token-gated Axum HTTP + MCP bridge.
+- [x] `src-tauri`: Tauri 2 shell (`single-instance` focus, `dialog`, `opener`, updater stub, `tamra://event` bridge, IPC commands).
 
-### Phase 1b — Native Inference & PDF/OCR Binding
-- [ ] Wire `pdfium-render` into `PdfBackend` (with per-document handles eliminating the global `PDFIUM_LOCK`, plus `_not_drawn` invisible-text detection).
-- [ ] Wire `ort` (`CoreML` macOS / `DirectML` + `CUDA` Windows / `CPU` fallback) for `bge-m3` embeddings, `bge-reranker-v2-m3`, and `PP-OCRv5` (moving OCR geometry out of pure Python/numpy).
-- [ ] Wire HuggingFace `tokenizers` exact `bge-m3` offset spans into `chunker`.
-- [ ] Implement `llama-server` supervised child process manager (Job Object on Windows, process group kill on Unix, per-launch API key, Metal/Vulkan auto-selection, fast GPU failure fallback, cached GGUF header metadata).
-- [ ] Implement resumable multi-mirror downloader with exponential backoff retry and SHA-256 verification.
-- [ ] Implement `notify` file watcher feeding the parallel `rayon` indexer.
-- [ ] Implement `keyring` OS credential store integration & stdio MCP binary (`tamra mcp`).
+### Phase 1b — Native Inference & PDF/OCR Binding (Core Complete; Real Weights Validation Next)
+- [x] Wire `pdfium-render` into `PdfBackend` (dynamic runtime binding, per-document handles eliminating global `PDFIUM_LOCK`, `_not_drawn` invisible-text detection, PNG renderer).
+- [x] Wire dynamic `ort` (`load-dynamic`, bounded threads, `OnnxEmbedder`, `OnnxReranker`, `OnnxOcrEngine` session loader) + deterministic `HashEmbedder` in `crates/tamra-ai` (full PP-OCRv5 contour/CTC geometry decoding follows with real model testing).
+- [x] Wire HuggingFace `tokenizers` exact UTF-8 byte offset spans (`BgeTokenizer`) into `tamra-ingest`.
+- [x] Implement `LlamaServerSupervisor` (ephemeral loopback port, per-launch API key, `kill_on_drop`, cached GGUF header metadata, `parse_llama_devices`, iGPU offload guard).
+- [x] Implement resumable multi-mirror downloader (`Range` resume, exponential backoff retry, mirror failover, cancellation, SHA-256 verification).
+- [x] Implement `notify` debounced `FolderWatcher` feeding the parallel `rayon` `IndexerService`.
+- [x] Implement `keyring` OS credential store (`OsKeyringStore` + `MemorySecretStore`), full `AnswerService` + Stage-1/2 verification, `tamra-server` CLI (`serve`, `mcp`, `selfcheck`), and full Tauri 2 IPC commands.
 
 ### Phase 1 Exit Gates
 - `cargo test --workspace` green across all crates.

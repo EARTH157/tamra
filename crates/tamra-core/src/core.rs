@@ -1,4 +1,5 @@
-//! Core orchestrator enforcing Hybrid Storage rules (Managed Vault vs. Read-Only Linked Folders).
+//! Core orchestrator enforcing Hybrid Storage rules (Managed Vault vs. Read-Only Linked Folders),
+//! parallel indexing, secrets management, RAG answering, and Stage-1/2 verification.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tamra_ai::{Embedder, HashEmbedder, Reranker};
 use tamra_ingest::{FileKind, MAX_FILE_BYTES};
 use tamra_llm::{MemoryBudget, MemoryManager};
 use tamra_store::{Collection, FileRecord, Store, WorkspaceMode};
@@ -14,6 +16,9 @@ use tokio::sync::broadcast;
 
 use crate::error::{ErrorCode, TamraError};
 use crate::events::CoreEvent;
+use crate::indexer::{IndexerService, ReindexReport};
+use crate::rag::AnswerService;
+use crate::secrets::{OsKeyringStore, SecretStore};
 use crate::settings::{Settings, SettingsPatch};
 
 pub const DEFAULT_EMBEDDING_MODEL_ID: &str = "bge-m3-int8@Xenova/bge-m3:4de13258";
@@ -46,19 +51,54 @@ pub struct AddedFile {
 pub struct TamraCore {
     pub data_dir: PathBuf,
     pub store: Arc<Store>,
+    pub embedder: Arc<dyn Embedder>,
+    pub secrets: Arc<dyn SecretStore>,
+    pub indexer: Arc<IndexerService>,
+    pub answer: Arc<AnswerService>,
     pub memory: Mutex<MemoryManager>,
     events: broadcast::Sender<CoreEvent>,
 }
 
 impl TamraCore {
+    /// Production constructor using `OsKeyringStore` and `HashEmbedder` fallback until
+    /// ONNX Runtime + `bge-m3` model weights are installed and explicitly loaded.
     pub fn open(data_dir: impl AsRef<Path>) -> Result<Self, TamraError> {
+        Self::open_with_components(
+            data_dir,
+            Arc::new(HashEmbedder::new()),
+            None,
+            Arc::new(OsKeyringStore::new()),
+        )
+    }
+
+    /// Dependency-injected constructor used by tests and custom runtime configurations.
+    pub fn open_with_components(
+        data_dir: impl AsRef<Path>,
+        embedder: Arc<dyn Embedder>,
+        reranker: Option<Arc<dyn Reranker>>,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Result<Self, TamraError> {
         let data_dir = data_dir.as_ref().to_path_buf();
         std::fs::create_dir_all(data_dir.join("vault"))?;
         let store = Arc::new(Store::open(data_dir.join("tamra.db"))?);
         let (events, _) = broadcast::channel(256);
+        let indexer = Arc::new(IndexerService::new(
+            Arc::clone(&store),
+            Arc::clone(&embedder),
+            events.clone(),
+        ));
+        let answer = Arc::new(AnswerService::new(
+            Arc::clone(&store),
+            Arc::clone(&embedder),
+            reranker,
+        ));
         Ok(Self {
             data_dir,
             store,
+            embedder,
+            secrets,
+            indexer,
+            answer,
             memory: Mutex::new(MemoryManager::new(MemoryBudget::default())),
             events,
         })
@@ -91,11 +131,13 @@ impl TamraCore {
     }
 
     pub fn list_workspaces(&self) -> Result<Vec<WorkspaceSummary>, TamraError> {
+        let active_model = self.embedder.model_id();
         let collections = self.store.list_collections()?;
         let mut out = Vec::with_capacity(collections.len());
         for col in collections {
             let counts = self.store.status_counts(col.id)?;
-            let stale_index = col.embedding_model_id != DEFAULT_EMBEDDING_MODEL_ID;
+            let stale_index = col.embedding_model_id != active_model
+                && col.embedding_model_id != DEFAULT_EMBEDDING_MODEL_ID;
             out.push(WorkspaceSummary {
                 id: col.id,
                 name: col.name,
@@ -122,10 +164,12 @@ impl TamraCore {
         let initial_folder = match workspace_mode {
             WorkspaceMode::Managed => self.data_dir.join("vault").join("pending"),
             WorkspaceMode::Linked => {
-                let raw = linked_folder
-                    .ok_or_else(|| TamraError::with_detail(ErrorCode::FolderMissing, "linked_folder required"))?;
-                let canonical = std::fs::canonicalize(raw)
-                    .map_err(|_| TamraError::with_detail(ErrorCode::FolderMissing, raw.display().to_string()))?;
+                let raw = linked_folder.ok_or_else(|| {
+                    TamraError::with_detail(ErrorCode::FolderMissing, "linked_folder required")
+                })?;
+                let canonical = std::fs::canonicalize(raw).map_err(|_| {
+                    TamraError::with_detail(ErrorCode::FolderMissing, raw.display().to_string())
+                })?;
                 if !canonical.is_dir() {
                     return Err(TamraError::with_detail(
                         ErrorCode::FolderMissing,
@@ -139,7 +183,7 @@ impl TamraCore {
         let mut col = self.store.create_collection(
             &cleaned_name,
             &initial_folder.to_string_lossy(),
-            DEFAULT_EMBEDDING_MODEL_ID,
+            self.embedder.model_id(),
             workspace_mode,
         )?;
         if workspace_mode == WorkspaceMode::Managed {
@@ -159,11 +203,69 @@ impl TamraCore {
         Ok(col)
     }
 
+    pub fn update_workspace(
+        &self,
+        collection_id: i64,
+        name: Option<&str>,
+        notes: Option<&str>,
+    ) -> Result<Collection, TamraError> {
+        let clean_name = match name {
+            Some(n) => Some(clean_workspace_name(n)?),
+            None => None,
+        };
+        let updated = self
+            .store
+            .update_collection(collection_id, clean_name.as_deref(), notes, None)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        self.emit(CoreEvent::WorkspaceUpdated { collection_id });
+        Ok(updated)
+    }
+
+    pub fn delete_workspace(&self, collection_id: i64) -> Result<usize, TamraError> {
+        let deleted = self
+            .store
+            .delete_collection(collection_id)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        self.emit(CoreEvent::WorkspaceUpdated { collection_id });
+        Ok(deleted)
+    }
+
+    pub fn reindex_workspace(&self, collection_id: i64) -> Result<ReindexReport, TamraError> {
+        self.indexer.reindex_collection(collection_id)
+    }
+
     pub fn list_workspace_files(&self, collection_id: i64) -> Result<Vec<FileRecord>, TamraError> {
         if self.store.get_collection(collection_id)?.is_none() {
             return Err(TamraError::new(ErrorCode::WorkspaceNotFound));
         }
         Ok(self.store.list_files(collection_id)?)
+    }
+
+    /// Delete a file record from the index; for Managed Workspaces also removes the vault copy.
+    /// Linked Folder user files on disk are NEVER deleted.
+    pub fn delete_workspace_file(
+        &self,
+        collection_id: i64,
+        file_id: i64,
+    ) -> Result<(), TamraError> {
+        let col = self
+            .store
+            .get_collection(collection_id)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        let file = self
+            .store
+            .get_file(file_id)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        if file.collection_id != collection_id {
+            return Err(TamraError::new(ErrorCode::WorkspaceNotFound));
+        }
+        self.store.delete_file(file_id)?;
+        if col.workspace_mode == WorkspaceMode::Managed {
+            let vault_file = self.vault_dir(collection_id).join(&file.rel_path);
+            let _ = std::fs::remove_file(vault_file);
+        }
+        self.emit(CoreEvent::WorkspaceUpdated { collection_id });
+        Ok(())
     }
 
     /// Add a dropped/uploaded file into a **Managed Workspace Vault**.
@@ -186,8 +288,9 @@ impl TamraCore {
             ));
         }
         let clean_name = validate_file_name(file_name)?;
-        let kind = FileKind::from_path(Path::new(&clean_name))
-            .ok_or_else(|| TamraError::with_params(ErrorCode::FileUnsupported, json!({ "file": clean_name })))?;
+        let kind = FileKind::from_path(Path::new(&clean_name)).ok_or_else(|| {
+            TamraError::with_params(ErrorCode::FileUnsupported, json!({ "file": clean_name }))
+        })?;
         if bytes.len() as u64 > MAX_FILE_BYTES {
             return Err(TamraError::with_params(
                 ErrorCode::FileTooLarge,
@@ -329,6 +432,7 @@ fn validate_file_name(name: &str) -> Result<String, TamraError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets::MemorySecretStore;
     use tempfile::tempdir;
 
     #[test]
@@ -338,7 +442,13 @@ mod tests {
         let external_dir = dir.path().join("user_docs");
         std::fs::create_dir_all(&external_dir).unwrap();
 
-        let core = TamraCore::open(&data_dir).unwrap();
+        let core = TamraCore::open_with_components(
+            &data_dir,
+            Arc::new(HashEmbedder::new()),
+            None,
+            Arc::new(MemorySecretStore::new()),
+        )
+        .unwrap();
         let mut rx = core.subscribe();
 
         let managed = core

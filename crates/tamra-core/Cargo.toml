@@ -4,24 +4,38 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "tamra-server"
+path = "src/bin/tamra-server.rs"
+
 [dependencies]
 axum.workspace = true
+clap.workspace = true
 futures-util.workspace = true
 hex.workspace = true
+keyring.workspace = true
+notify.workspace = true
+notify-debouncer-mini.workspace = true
+rayon.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
+tamra-ai.workspace = true
 tamra-ingest.workspace = true
 tamra-llm.workspace = true
 tamra-search.workspace = true
 tamra-store.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
-reqwest.workspace = true
+async-trait.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }

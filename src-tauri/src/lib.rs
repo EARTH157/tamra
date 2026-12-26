@@ -3,10 +3,11 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tamra_core::{
-    AddedFile, ErrorPayload, Settings, SettingsPatch, TamraCore, WorkspaceSummary,
+    AddedFile, AttributionMatch, ErrorPayload, ReindexReport, Settings, SettingsPatch, TamraCore,
+    TamraError, WorkspaceSummary,
 };
-use tamra_llm::{cloud_presets, ProviderPreset};
-use tamra_store::{Capabilities, FileRecord, WorkspaceMode};
+use tamra_llm::{bundled_catalog, cloud_presets, ModelCatalog, ProviderPreset};
+use tamra_store::{Capabilities, Chat, FileRecord, Highlight, MessageRecord, StaleSource, WorkspaceMode};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
@@ -22,6 +23,12 @@ struct BootstrapPayload {
     settings: Settings,
     workspaces: Vec<WorkspaceSummary>,
     presets: Vec<ProviderPreset>,
+}
+
+#[derive(Serialize)]
+struct ChatSearchHit {
+    chat: Chat,
+    snippet: Option<String>,
 }
 
 fn default_data_dir(app: &AppHandle) -> PathBuf {
@@ -41,7 +48,7 @@ fn get_bootstrap(state: State<'_, AppState>) -> Result<BootstrapPayload, ErrorPa
         .core
         .store
         .capabilities()
-        .map_err(|e| tamra_core::TamraError::from(e).to_payload())?;
+        .map_err(|e| TamraError::from(e).to_payload())?;
     let settings = state.core.settings().map_err(|e| e.to_payload())?;
     let workspaces = state.core.list_workspaces().map_err(|e| e.to_payload())?;
     Ok(BootstrapPayload {
@@ -75,6 +82,39 @@ fn create_workspace(
 }
 
 #[tauri::command]
+fn update_workspace(
+    state: State<'_, AppState>,
+    collection_id: i64,
+    name: Option<String>,
+    notes: Option<String>,
+) -> Result<tamra_store::Collection, ErrorPayload> {
+    state
+        .core
+        .update_workspace(collection_id, name.as_deref(), notes.as_deref())
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+fn delete_workspace(state: State<'_, AppState>, collection_id: i64) -> Result<usize, ErrorPayload> {
+    state
+        .core
+        .delete_workspace(collection_id)
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+async fn reindex_workspace(
+    state: State<'_, AppState>,
+    collection_id: i64,
+) -> Result<ReindexReport, ErrorPayload> {
+    let core = Arc::clone(&state.core);
+    tokio::task::spawn_blocking(move || core.reindex_workspace(collection_id))
+        .await
+        .map_err(|e| TamraError::with_detail(tamra_core::ErrorCode::Internal, e.to_string()).to_payload())?
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
 fn list_workspace_files(
     state: State<'_, AppState>,
     collection_id: i64,
@@ -103,6 +143,186 @@ fn add_files_to_workspace(
 }
 
 #[tauri::command]
+fn delete_workspace_file(
+    state: State<'_, AppState>,
+    collection_id: i64,
+    file_id: i64,
+) -> Result<(), ErrorPayload> {
+    state
+        .core
+        .delete_workspace_file(collection_id, file_id)
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+fn list_chats(state: State<'_, AppState>) -> Result<Vec<Chat>, ErrorPayload> {
+    state
+        .core
+        .store
+        .list_chats()
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn create_chat(
+    state: State<'_, AppState>,
+    title: String,
+    collection_id: Option<i64>,
+) -> Result<Chat, ErrorPayload> {
+    state
+        .core
+        .store
+        .create_chat(&title, collection_id)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn get_chat_messages(
+    state: State<'_, AppState>,
+    chat_id: i64,
+) -> Result<Vec<MessageRecord>, ErrorPayload> {
+    state
+        .core
+        .store
+        .get_chat_messages(chat_id)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn set_chat_scope(
+    state: State<'_, AppState>,
+    chat_id: i64,
+    collection_ids: Vec<i64>,
+) -> Result<bool, ErrorPayload> {
+    state
+        .core
+        .store
+        .set_chat_scope(chat_id, &collection_ids)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn set_chat_file_scope(
+    state: State<'_, AppState>,
+    chat_id: i64,
+    file_ids: Vec<i64>,
+) -> Result<bool, ErrorPayload> {
+    state
+        .core
+        .store
+        .set_chat_file_scope(chat_id, &file_ids)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn search_chats(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<ChatSearchHit>, ErrorPayload> {
+    let fts = tamra_core::fts_query(&query, tamra_core::MAX_FTS_TERMS).unwrap_or_default();
+    let lim = limit.unwrap_or(20).clamp(1, 50);
+    state
+        .core
+        .store
+        .search_chats_fts(&fts, &query, lim)
+        .map(|rows| {
+            rows.into_iter()
+                .map(|(chat, snippet)| ChatSearchHit { chat, snippet })
+                .collect()
+        })
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn attribute_span(
+    state: State<'_, AppState>,
+    chat_id: i64,
+    message_id: i64,
+    selection: String,
+    n_filter: Option<i64>,
+) -> Result<Vec<AttributionMatch>, ErrorPayload> {
+    state
+        .core
+        .answer
+        .attribute_span(chat_id, message_id, &selection, n_filter)
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+fn check_stale_sources(
+    state: State<'_, AppState>,
+    message_id: i64,
+) -> Result<Vec<StaleSource>, ErrorPayload> {
+    state
+        .core
+        .store
+        .check_stale_sources(message_id)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn list_highlights(state: State<'_, AppState>) -> Result<Vec<Highlight>, ErrorPayload> {
+    state
+        .core
+        .store
+        .list_highlights()
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn create_highlight(
+    state: State<'_, AppState>,
+    text: String,
+    chat_id: i64,
+    message_id: i64,
+    start: i64,
+    end: i64,
+) -> Result<Highlight, ErrorPayload> {
+    state
+        .core
+        .store
+        .create_highlight(&text, chat_id, message_id, start, end)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn delete_highlight(state: State<'_, AppState>, highlight_id: i64) -> Result<(), ErrorPayload> {
+    state
+        .core
+        .store
+        .delete_highlight(highlight_id)
+        .map_err(|e| TamraError::from(e).to_payload())
+}
+
+#[tauri::command]
+fn has_api_key(state: State<'_, AppState>, provider: String) -> Result<bool, ErrorPayload> {
+    state.core.secrets.has(&provider).map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+fn set_api_key(
+    state: State<'_, AppState>,
+    provider: String,
+    key: String,
+) -> Result<(), ErrorPayload> {
+    state
+        .core
+        .secrets
+        .set(&provider, key.trim())
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
+fn delete_api_key(state: State<'_, AppState>, provider: String) -> Result<(), ErrorPayload> {
+    state
+        .core
+        .secrets
+        .delete(&provider)
+        .map_err(|e| e.to_payload())
+}
+
+#[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> Result<Settings, ErrorPayload> {
     state.core.settings().map_err(|e| e.to_payload())
 }
@@ -121,6 +341,11 @@ fn update_settings(
 #[tauri::command]
 fn list_cloud_presets() -> Vec<ProviderPreset> {
     cloud_presets()
+}
+
+#[tauri::command]
+fn get_catalog() -> ModelCatalog {
+    bundled_catalog()
 }
 
 fn spawn_event_bridge(app: AppHandle, core: Arc<TamraCore>) {
@@ -163,11 +388,30 @@ pub fn run() {
             get_bootstrap,
             list_workspaces,
             create_workspace,
+            update_workspace,
+            delete_workspace,
+            reindex_workspace,
             list_workspace_files,
             add_files_to_workspace,
+            delete_workspace_file,
+            list_chats,
+            create_chat,
+            get_chat_messages,
+            set_chat_scope,
+            set_chat_file_scope,
+            search_chats,
+            attribute_span,
+            check_stale_sources,
+            list_highlights,
+            create_highlight,
+            delete_highlight,
+            has_api_key,
+            set_api_key,
+            delete_api_key,
             get_settings,
             update_settings,
             list_cloud_presets,
+            get_catalog,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tamra 2.0");
