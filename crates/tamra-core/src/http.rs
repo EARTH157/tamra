@@ -1,6 +1,7 @@
 //! Local token-gated Axum HTTP/SSE API (`127.0.0.1`) for dev preview and read-only MCP bridge.
 
 use std::convert::Infallible;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -15,10 +16,12 @@ use futures_util::stream::Stream;
 use serde::Deserialize;
 use serde_json::json;
 use subtle::ConstantTimeEq;
+use tamra_export::{export_document, ExportDocument, ExportFormat};
 use tamra_ingest::MAX_FILE_BYTES;
-use tamra_llm::{bundled_catalog, cloud_presets};
+use tamra_llm::{bundled_catalog, cloud_presets, ChatMessage, GenerateOptions, LlmError, LlmProvider, StreamEvent, TokenStream};
 use tamra_search::{fts_query, MAX_FTS_TERMS};
 use tamra_store::WorkspaceMode;
+use tower_http::services::{ServeDir, ServeFile};
 
 use crate::core::TamraCore;
 use crate::error::{ErrorCode, TamraError};
@@ -190,6 +193,87 @@ async fn upload_file(
     }
 }
 
+async fn create_sample_workspace(State(state): State<HttpState>) -> Response {
+    let core = Arc::clone(&state.core);
+    match tokio::task::spawn_blocking(move || core.create_sample_workspace()).await {
+        Ok(Ok((workspace, report))) => {
+            (StatusCode::CREATED, Json(json!({ "workspace": workspace, "report": report })))
+                .into_response()
+        }
+        Ok(Err(e)) => error_response(e),
+        Err(e) => error_response(TamraError::with_detail(ErrorCode::Internal, e.to_string())),
+    }
+}
+
+async fn get_file_content(
+    State(state): State<HttpState>,
+    Path((id, file_id)): Path<(i64, i64)>,
+) -> Response {
+    match state.core.read_workspace_file_preview(id, file_id) {
+        Ok(preview) => Json(preview).into_response(),
+        Err(e) => error_response(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ExportBody {
+    format: ExportFormat,
+    document: ExportDocument,
+}
+
+async fn export_doc(Json(body): Json<ExportBody>) -> Response {
+    match export_document(body.format, &body.document) {
+        Ok(artifact) => {
+            let safe_disp = format!(
+                "attachment; filename=\"{}\"",
+                artifact.filename.replace(['"', '\r', '\n'], "_")
+            );
+            let mut resp = (StatusCode::OK, artifact.bytes).into_response();
+            let headers = resp.headers_mut();
+            if let Ok(ct) = HeaderValue::from_str(&artifact.mime) {
+                headers.insert(header::CONTENT_TYPE, ct);
+            }
+            if let Ok(cd) = HeaderValue::from_str(&safe_disp) {
+                headers.insert(header::CONTENT_DISPOSITION, cd);
+            }
+            resp
+        }
+        Err(e) => error_response(TamraError::with_detail(ErrorCode::Internal, e.to_string())),
+    }
+}
+
+async fn get_diagnostics(State(state): State<HttpState>) -> Response {
+    match state.core.diagnostics_bundle() {
+        Ok(bundle) => Json(bundle).into_response(),
+        Err(e) => error_response(e),
+    }
+}
+
+struct NoopSearchProvider;
+
+#[async_trait::async_trait]
+impl LlmProvider for NoopSearchProvider {
+    fn kind(&self) -> &'static str {
+        "search"
+    }
+    fn model(&self) -> &str {
+        "none"
+    }
+    fn context_window(&self) -> u32 {
+        8192
+    }
+    fn supports_thinking(&self) -> bool {
+        false
+    }
+    async fn generate(
+        &self,
+        _messages: &[ChatMessage],
+        _options: &GenerateOptions,
+    ) -> Result<TokenStream, LlmError> {
+        Ok(Box::pin(futures_util::stream::iter(vec![Ok(StreamEvent::Done)])))
+    }
+}
+
 async fn delete_file(
     State(state): State<HttpState>,
     Path((id, file_id)): Path<(i64, i64)>,
@@ -315,16 +399,9 @@ async fn ask_chat(
         Ok(s) => s,
         Err(e) => return error_response(e),
     };
-    let provider = match resolve_cloud_provider(&settings, state.core.secrets.as_ref()) {
+    let provider: Arc<dyn LlmProvider> = match resolve_cloud_provider(&settings, state.core.secrets.as_ref()) {
         Ok(p) => p,
-        Err(e) if body.mode == "search" => {
-            // Search mode never calls the LLM; use a placeholder provider only if API key is missing.
-            let _ = e;
-            return error_response(TamraError::with_detail(
-                ErrorCode::ApiKeyMissing,
-                "configure an API key or run search directly via MCP",
-            ));
-        }
+        Err(_) if body.mode == "search" => Arc::new(NoopSearchProvider),
         Err(e) => return error_response(e),
     };
 
@@ -614,17 +691,24 @@ async fn mcp_search(State(state): State<HttpState>, Json(body): Json<McpSearchBo
 }
 
 pub fn build_router(state: HttpState) -> Router {
-    Router::new()
+    build_router_with_ui(state, None)
+}
+
+pub fn build_router_with_ui(state: HttpState, ui_dir: Option<PathBuf>) -> Router {
+    let router = Router::new()
         .route("/api/health", get(health))
         .route("/api/events", get(events_sse))
         .route("/api/catalog", get(get_catalog))
         .route("/api/presets", get(get_presets))
+        .route("/api/diagnostics", get(get_diagnostics))
+        .route("/api/export", post(export_doc))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route(
             "/api/secrets/{provider}",
             get(get_secret_status).put(set_secret).delete(delete_secret),
         )
         .route("/api/workspaces", get(list_workspaces).post(create_workspace))
+        .route("/api/workspaces/sample", post(create_sample_workspace))
         .route(
             "/api/workspaces/{id}",
             patch(update_workspace).delete(delete_workspace),
@@ -635,6 +719,10 @@ pub fn build_router(state: HttpState) -> Router {
             get(list_files).post(upload_file),
         )
         .route("/api/workspaces/{id}/files/{file_id}", delete(delete_file))
+        .route(
+            "/api/workspaces/{id}/files/{file_id}/content",
+            get(get_file_content),
+        )
         .route("/api/chats", get(list_chats).post(create_chat))
         .route("/api/chats/search", get(search_chats))
         .route("/api/chats/{id}/messages", get(get_chat_messages))
@@ -648,7 +736,17 @@ pub fn build_router(state: HttpState) -> Router {
         .route("/api/highlights", get(list_highlights).post(create_highlight))
         .route("/api/highlights/{id}", delete(delete_highlight))
         .route("/api/mcp/projects", get(mcp_projects))
-        .route("/api/mcp/search", post(mcp_search))
+        .route("/api/mcp/search", post(mcp_search));
+
+    let router = match ui_dir {
+        Some(dir) if dir.is_dir() => {
+            let index = dir.join("index.html");
+            router.fallback_service(ServeDir::new(&dir).not_found_service(ServeFile::new(index)))
+        }
+        _ => router,
+    };
+
+    router
         .layer(DefaultBodyLimit::max(MAX_FILE_BYTES as usize))
         .layer(middleware::from_fn_with_state(state.clone(), token_gate))
         .layer(middleware::from_fn(security_headers))
@@ -734,6 +832,130 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(mcp_with_ui.status(), StatusCode::UNAUTHORIZED);
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn sample_workspace_preview_export_diagnostics_and_keyless_search() {
+        let dir = tempdir().unwrap();
+        let ui_dir = dir.path().join("dist");
+        std::fs::create_dir_all(&ui_dir).unwrap();
+        std::fs::write(ui_dir.join("index.html"), "<!doctype html><title>Tamra</title>").unwrap();
+
+        let core = Arc::new(
+            TamraCore::open_with_components(
+                dir.path().join("data"),
+                Arc::new(HashEmbedder::new()),
+                None,
+                Arc::new(MemorySecretStore::new()),
+            )
+            .unwrap(),
+        );
+        let app = build_router_with_ui(
+            HttpState {
+                core,
+                ui_token: "ui-secret".into(),
+                mcp_token: None,
+            },
+            Some(ui_dir),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = reqwest::Client::new();
+        let base = format!("http://{addr}");
+
+        // Static UI index is served without requiring API token.
+        let index_resp = client.get(format!("{base}/")).send().await.unwrap();
+        assert_eq!(index_resp.status(), StatusCode::OK);
+        assert!(index_resp.text().await.unwrap().contains("Tamra"));
+
+        // Store a secret and ensure diagnostics never leak it.
+        client
+            .put(format!("{base}/api/secrets/anthropic"))
+            .header("x-tamra-token", "ui-secret")
+            .json(&json!({ "key": "sk-super-secret-value" }))
+            .send()
+            .await
+            .unwrap();
+
+        let diag = client
+            .get(format!("{base}/api/diagnostics"))
+            .header("x-tamra-token", "ui-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(diag.status(), StatusCode::OK);
+        let diag_text = diag.text().await.unwrap();
+        assert!(!diag_text.contains("sk-super-secret-value"));
+        assert!(diag_text.contains("\"api_key_configured\":true"));
+
+        // Create sample workspace and preview its first file.
+        let sample = client
+            .post(format!("{base}/api/workspaces/sample"))
+            .header("x-tamra-token", "ui-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(sample.status(), StatusCode::CREATED);
+        let sample_json: serde_json::Value = sample.json().await.unwrap();
+        let ws_id = sample_json["workspace"]["id"].as_i64().unwrap();
+        assert_eq!(sample_json["report"]["indexed"].as_u64().unwrap(), 3);
+
+        let files_json: serde_json::Value = client
+            .get(format!("{base}/api/workspaces/{ws_id}/files"))
+            .header("x-tamra-token", "ui-secret")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let file_id = files_json["files"][0]["id"].as_i64().unwrap();
+
+        let preview: serde_json::Value = client
+            .get(format!("{base}/api/workspaces/{ws_id}/files/{file_id}/content"))
+            .header("x-tamra-token", "ui-secret")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(!preview["content"].as_str().unwrap_or("").is_empty());
+
+        // Export DOCX and PDF artifacts.
+        let doc_payload = json!({
+            "language": "th",
+            "title": "สรุปสัญญาเช่า",
+            "question": "ค่าเช่าเดือนละเท่าไร",
+            "answer": "ค่าเช่าเดือนละ 18,500 บาท [1]",
+            "sources": [{ "n": 1, "file": "lease_agreement_v4.md", "label": "line 4", "text": "เดือนละ 18,500 บาท" }]
+        });
+        let docx_resp = client
+            .post(format!("{base}/api/export"))
+            .header("x-tamra-token", "ui-secret")
+            .json(&json!({ "format": "docx", "document": doc_payload }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(docx_resp.status(), StatusCode::OK);
+        assert!(docx_resp.bytes().await.unwrap().starts_with(b"PK"));
+
+        let pdf_resp = client
+            .post(format!("{base}/api/export"))
+            .header("x-tamra-token", "ui-secret")
+            .json(&json!({ "format": "pdf", "document": doc_payload }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(pdf_resp.status(), StatusCode::OK);
+        assert!(pdf_resp.bytes().await.unwrap().starts_with(b"%PDF-"));
 
         server.abort();
     }

@@ -4,8 +4,8 @@
   "version": "2.0.0-alpha.1",
   "identifier": "dev.tamra.app",
   "build": {
-    "frontendDist": "../ui/dist",
-    "devUrl": "http://localhost:5173"
+    "frontendDist": "../ui-v2/dist",
+    "devUrl": "http://localhost:5174"
   },
   "app": {
     "windows": [

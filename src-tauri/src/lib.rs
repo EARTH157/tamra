@@ -348,6 +348,65 @@ fn get_catalog() -> ModelCatalog {
     bundled_catalog()
 }
 
+#[derive(Serialize)]
+struct SampleWorkspacePayload {
+    workspace: tamra_store::Collection,
+    report: ReindexReport,
+}
+
+#[tauri::command]
+async fn create_sample_workspace(
+    state: State<'_, AppState>,
+) -> Result<SampleWorkspacePayload, ErrorPayload> {
+    let core = Arc::clone(&state.core);
+    let (workspace, report) = tokio::task::spawn_blocking(move || core.create_sample_workspace())
+        .await
+        .map_err(|e| {
+            TamraError::with_detail(tamra_core::ErrorCode::Internal, e.to_string()).to_payload()
+        })?
+        .map_err(|e| e.to_payload())?;
+    Ok(SampleWorkspacePayload { workspace, report })
+}
+
+#[tauri::command]
+fn read_workspace_file_preview(
+    state: State<'_, AppState>,
+    collection_id: i64,
+    file_id: i64,
+) -> Result<tamra_core::FilePreview, ErrorPayload> {
+    state
+        .core
+        .read_workspace_file_preview(collection_id, file_id)
+        .map_err(|e| e.to_payload())
+}
+
+#[derive(Serialize)]
+struct ExportPayload {
+    filename: String,
+    mime: String,
+    bytes: Vec<u8>,
+}
+
+#[tauri::command]
+fn export_document(
+    format: tamra_export::ExportFormat,
+    document: tamra_export::ExportDocument,
+) -> Result<ExportPayload, ErrorPayload> {
+    let artifact = tamra_export::export_document(format, &document).map_err(|e| {
+        TamraError::with_detail(tamra_core::ErrorCode::Internal, e.to_string()).to_payload()
+    })?;
+    Ok(ExportPayload {
+        filename: artifact.filename,
+        mime: artifact.mime,
+        bytes: artifact.bytes,
+    })
+}
+
+#[tauri::command]
+fn get_diagnostics(state: State<'_, AppState>) -> Result<serde_json::Value, ErrorPayload> {
+    state.core.diagnostics_bundle().map_err(|e| e.to_payload())
+}
+
 fn spawn_event_bridge(app: AppHandle, core: Arc<TamraCore>) {
     let mut rx = core.subscribe();
     tauri::async_runtime::spawn(async move {
@@ -388,10 +447,12 @@ pub fn run() {
             get_bootstrap,
             list_workspaces,
             create_workspace,
+            create_sample_workspace,
             update_workspace,
             delete_workspace,
             reindex_workspace,
             list_workspace_files,
+            read_workspace_file_preview,
             add_files_to_workspace,
             delete_workspace_file,
             list_chats,
@@ -412,6 +473,8 @@ pub fn run() {
             update_settings,
             list_cloud_presets,
             get_catalog,
+            export_document,
+            get_diagnostics,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tamra 2.0");

@@ -17,6 +17,8 @@ vendor/
 # UI
 ui/node_modules/
 ui/dist/
+ui-v2/node_modules/
+ui-v2/dist/
 
 # Selfcheck reports written to the repo root (e.g. selfcheck.json, selfcheck-full.json, r.json)
 /selfcheck*.json

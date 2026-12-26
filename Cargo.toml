@@ -6,6 +6,7 @@ members = [
     "crates/tamra-search",
     "crates/tamra-ai",
     "crates/tamra-llm",
+    "crates/tamra-export",
     "crates/tamra-core",
     "src-tauri",
 ]
@@ -64,7 +65,7 @@ subtle = "2"
 # HTTP client & local bridge
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 axum = "0.8"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
 
 # Internal crates
 tamra-store = { path = "crates/tamra-store" }
@@ -72,6 +73,7 @@ tamra-ingest = { path = "crates/tamra-ingest" }
 tamra-search = { path = "crates/tamra-search" }
 tamra-ai = { path = "crates/tamra-ai" }
 tamra-llm = { path = "crates/tamra-llm" }
+tamra-export = { path = "crates/tamra-export" }
 tamra-core = { path = "crates/tamra-core" }
 
 # Test utilities

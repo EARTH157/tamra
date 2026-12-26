@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tamra 2.0 — Precision Research Workbench</title>
+    <meta
+      name="description"
+      content="Offline-first desktop research workbench with exact paragraph citations, Thai/Arabic digit mismatch guard, Check My Draft, and contradiction detection."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="#top">
+          <span class="brand-dot">T</span>
+          <span>Tamra 2.0</span>
+        </a>
+        <div class="nav-right">
+          <a href="#features" data-i18n="navFeatures">ฟีเจอร์</a>
+          <a href="#install" data-i18n="navInstall">วิธีติดตั้ง</a>
+          <a href="https://github.com/EARTH157/tamra" target="_blank" rel="noopener">GitHub</a>
+          <button id="lang-toggle" class="btn-outline" type="button">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero container">
+        <span class="pill" data-i18n="heroBadge">Apache-2.0 · Rust + Tauri 2 · ~15–25 MB</span>
+        <h1 data-i18n="heroTitle">คำตอบที่พิสูจน์ได้จริง จากเอกสารของคุณเอง</h1>
+        <p class="lead" data-i18n="heroSubtitle">
+          โต๊ะทำงานค้นคว้าแบบออฟไลน์สำหรับงานกฎหมาย การแพทย์ การเงิน และวิจัย
+          ทุกคำตอบผูกตรงกับย่อหน้าและตัวเลขต้นฉบับ ตรวจสอบได้ในคลิกเดียว
+        </p>
+
+        <div class="cta-row">
+          <a id="primary-download" class="btn-primary" href="https://github.com/EARTH157/tamra/releases">
+            <span data-i18n="downloadCta">ดาวน์โหลด Tamra 2.0</span>
+          </a>
+          <span id="detected-os" class="os-note"></span>
+        </div>
+
+        <div class="pkg-tabs" role="tablist">
+          <button class="pkg-tab active" data-pkg="direct" type="button" data-i18n="tabDirect">ตัวติดตั้ง</button>
+          <button class="pkg-tab" data-pkg="winget" type="button">winget</button>
+          <button class="pkg-tab" data-pkg="brew" type="button">Homebrew</button>
+        </div>
+        <pre id="pkg-cmd" class="cmd-box">https://github.com/EARTH157/tamra/releases</pre>
+      </section>
+
+      <section class="preview container" aria-label="Precision Studio Preview">
+        <div class="workbench-mock">
+          <div class="mock-pane mock-left">
+            <div class="mock-heading">WORKSPACE</div>
+            <div class="mock-row active">สัญญาเช่าอาคาร v4</div>
+            <div class="mock-row">✓ lease_agreement_v4.md</div>
+            <div class="mock-row">✓ addendum_rules.md</div>
+            <div class="mock-row">✓ schedule.csv</div>
+            <div class="mock-trust">Private Offline · 0 bytes sent</div>
+          </div>
+          <div class="mock-pane mock-center">
+            <div class="mock-tabs">
+              <span class="active">Synthesis</span>
+              <span>Compare</span>
+              <span>Check Draft</span>
+              <span>Source Map</span>
+            </div>
+            <div class="mock-badge">Verified against 3 sources</div>
+            <p class="mock-copy">
+              ผู้เช่าต้องชำระค่าเช่าภายใน <strong>30 วัน</strong>
+              <span class="cite">[1]</span> และบันทึกแนบท้ายแก้ไขระยะเวลาบอกกล่าวล่วงหน้าเป็น
+              <strong>60 วัน</strong> <span class="cite">[2]</span>
+            </p>
+            <div class="mock-warn">⚠ Number mismatch caught: Draft says 15 days, source says 30 days</div>
+          </div>
+          <div class="mock-pane mock-right">
+            <div class="mock-heading">LIVE SOURCE INSPECTOR</div>
+            <div class="mock-paper">
+              <div class="mock-hl">
+                “เว้นแต่กรณีบอกเลิกสัญญาโดยความสมัครใจ ต้องแจ้งล่วงหน้า 30 วัน…”
+              </div>
+              <div class="mock-meta">lease_agreement_v4.md · Clause 12</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="features container">
+        <div class="feature-card">
+          <h3 data-i18n="f1Title">ส่วนตัว 100% บนเครื่อง</h3>
+          <p data-i18n="f1Desc">ทำงานออฟไลน์เต็มรูปแบบ เอกสารไม่ออกจากเครื่อง หรือเลือกต่อ Cloud AI ด้วยคีย์ของคุณเองใน Keychain</p>
+        </div>
+        <div class="feature-card">
+          <h3 data-i18n="f2Title">ตรวจตัวเลขไทย–อารบิก &amp; ข้อขัดแย้ง</h3>
+          <p data-i18n="f2Desc">Check My Draft และ Compare ตรวจจับตัวเลขคลาดเคลื่อนและเงื่อนไขที่ขัดกันข้ามเอกสารโดยอัตโนมัติ</p>
+        </div>
+        <div class="feature-card">
+          <h3 data-i18n="f3Title">รองรับทุกไฟล์ทำงานจริง</h3>
+          <p data-i18n="f3Desc">PDF, Word (.docx), Excel, CSV, PowerPoint, Markdown, TXT และภาพสแกน พร้อมส่งออก DOCX/PDF/Typst/MD</p>
+        </div>
+      </section>
+
+      <section id="install" class="install-note container">
+        <h2 data-i18n="unsignedTitle">คำแนะนำสำหรับรุ่น Preview (ยังไม่ได้เซ็นใบรับรอง)</h2>
+        <div class="os-guides">
+          <div>
+            <h3>Windows (SmartScreen)</h3>
+            <p data-i18n="winGuide">หากขึ้นหน้าต่าง “Windows protected your PC” ให้กด More info → Run anyway และตรวจสอบค่า SHA-256 จากหน้า Release</p>
+          </div>
+          <div>
+            <h3>macOS (Gatekeeper)</h3>
+            <p data-i18n="macGuide">ลาก Tamra ไปไว้ใน Applications แล้วคลิกขวา → Open ในครั้งแรก หรือรัน <code>xattr -cr /Applications/Tamra.app</code></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="container footer">
+      <span>Tamra 2.0 · Apache-2.0 License</span>
+      <span data-i18n="footerNote">ออกแบบเพื่อความแม่นยำและความเป็นส่วนตัว</span>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

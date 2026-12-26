@@ -41,34 +41,36 @@ Tamra 2.0 ships in 4 incremental, verifiable phases so existing Python tests and
 ---
 
 ## Phase 2: Precision Studio 3-Pane UI & Zero-Jargon Auto-Setup
-- [ ] Re-token `ui/src/styles.css` to **Precision Studio Light (default)**, **Precision Studio Dark**, and **Warm Paper** reading mode (contrast tests in `theme.test.ts`).
-- [ ] Restore thin subtle visible scrollbars; add responsive breakpoints for `900px`, `960–1239px`, and `>= 1240px`.
-- [ ] Add React `ErrorBoundary` (top-level + per-pane) and switch frontend API layer to Tauri IPC + `tamra://event` push listener (remove all 1–2s polling).
-- [ ] Build 3-Pane Research Workbench:
-  - Left: Workspace Switcher (Managed vs. Linked) + **Document Library** with file-kind badges, status dots, and per-file checkboxes (`chat_files`) + Trust Pill.
-  - Center: `Synthesis | Compare | Check Draft` mode switcher, Rich Markdown renderer (GFM tables, headings, lists, KaTeX) with exact offset mapping, Stale Answer Banner, non-blocking streaming.
-  - Right: Docked Live Source Inspector (PDF page render + OCR boxes + DOCX/XLSX/PPTX/Image previews, match confidence, number mismatch warning, page jump, in-doc find, Open in Default App).
-- [ ] Build **Zero-Jargon Smart Auto-Setup**: global drag-drop or sample Thai-English pack, silent background embedding+OCR download with cancel/speed/ETA, 2-card AI choice (Private Offline auto-pick + Ollama/LM Studio reuse vs. Cloud AI presets).
-- [ ] Full localization audit (`auto | en | th`): unify `แชต`, translate all `TamraError` codes and source location labels (`หน้า`/`ย่อหน้า`/`ชีต`).
+- [x] Re-token `ui-v2/src/styles.css` to **Precision Studio Light (default)**, **Precision Studio Dark**, and **Warm Paper** reading mode (programmatic WCAG AA >= 4.5:1 contrast tests in `ui-v2/src/precision_studio.test.tsx`).
+- [x] Restore thin subtle visible `6px` scrollbars (zero `scrollbar-width: none`); add responsive breakpoints for `< 960px`, `960–1239px`, and `>= 1240px`.
+- [x] Add React `ErrorBoundary` and dual Tauri IPC + `tamra://event` / Axum SSE push transport (`ui-v2/src/transport.ts`, zero polling).
+- [x] Build 3-Pane Research Workbench in `ui-v2/`:
+  - Left: Workspace Switcher (Managed vs. Linked) + **Document Library** with file-kind badges, status dots, and per-file checkboxes (`chat_files`) + Threads + Highlights + Trust Pill.
+  - Center: `Synthesis | Compare | Check Draft | Source Map` mode switcher, safe Rich Markdown renderer (GFM tables, headings, lists, KaTeX, clickable `[n]` pills), Stale Answer Banner, collapsible reasoning trace.
+  - Right: Docked Live Source Inspector (amber highlight + left edge bar, zoom, match badge, number mismatch warning, in-doc find, file preview, `Export with Citations`).
+- [x] Build **Zero-Jargon Smart Auto-Setup** onboarding (`ui-v2/src/components/Onboarding.tsx`): global drag-drop, 1-click Thai/English sample legal pack (`POST /api/workspaces/sample`), and 2 AI cards (Private Offline vs. Cloud AI presets).
+- [x] Full localization audit (`auto | en | th`): unify `แชต` (zero `แชท`), translate all 17 `ErrorCode` values and source location labels (`หน้า`/`ย่อหน้า`/`ชีต`/`แถว`/`สไลด์`/`บรรทัด`).
+- [ ] On-device background model download progress UI wired to real ONNX/GGUF weights & PDFium PNG + OCR box overlay viewer.
 
 ---
 
 ## Phase 3: Pro Verification Suite & Cross-OS Export
-- [ ] End-to-end **Check My Draft** UI + Stage-2 LLM verifier (green/amber/red/slate inline highlights synced to Source Inspector).
-- [ ] End-to-end **Compare / Contradiction Detection** across multiple checked files.
-- [ ] **Stale Answer Re-verify** workflow comparing `file_hash_at_answer` vs. current file hash.
-- [ ] Build `crates/tamra-export` using **Typst** (cross-OS Thai HarfBuzz shaping + ICU line-breaking + clean `/ActualText` copyability), native `.docx`, and `.md` export with cropped highlighted source images.
-- [ ] In-app diagnostics panel (view/export logs, selfcheck status, model delete/repair disk manager).
+- [x] End-to-end **Check My Draft** UI + Stage-2 LLM verifier route (`/api/verify/draft`) with number-mismatch alerts.
+- [x] End-to-end **Compare / Contradiction Detection** UI + route (`/api/verify/compare`) across checked files.
+- [x] **Stale Answer Re-verify** banner comparing `file_hash_at_answer` vs. current file hash (`/api/messages/{id}/stale`).
+- [x] Build `crates/tamra-export`: native `.docx` (verified round-trip via `tamra-ingest`), Markdown `.md`, Typst `.typ` generator (`typst` CLI HarfBuzz shaping when installed), and built-in pure-Rust PDF 1.4 fallback, wired to `POST /api/export`, Tauri `export_document`, and `ExportModal`.
+- [x] In-app privacy-safe diagnostics panel (`GET /api/diagnostics`, zero document contents, zero API keys).
+- [ ] Cropped highlighted source image embedding & model disk repair/delete manager.
 
 ---
 
 ## Phase 4: Public Launch, Distribution & Cutover
-- [ ] Configure GitHub Actions matrix for **Windows x64 (NSIS + WebView2 bootstrapper)**, **macOS Apple Silicon (`.dmg`)**, and **Ubuntu/Linux (`.deb` + AppImage)**.
-- [ ] Add optional signing/notarization slots (`AZURE_SIGNING_*` for Windows SmartScreen, `APPLE_CERTIFICATE_*` / `APPLE_ID_*` for macOS Gatekeeper).
-- [ ] Enable signed **Tauri Auto-Updater** manifest generated on `v*` releases.
-- [ ] Ship public **Landing Page** (OS auto-detect download button, 30s Thai/English demo, privacy explainer, unsigned-preview guide until certs are activated) + `winget` & Homebrew Cask formulas.
-- [ ] Stand up mirrored model CDN + signed remote `catalog.json` endpoint.
-- [ ] Final parity audit -> retire legacy Python `src/tamra/` into tag `v0.1-python-final` and promote `v2-rust-tauri` to `main` as `v2.0.0`.
+- [x] Configure GitHub Actions matrix `.github/workflows/release-v2.yml` for **Windows x64 (NSIS)**, **macOS Apple Silicon (`.dmg`/`.app`)**, and **Ubuntu 24.04 (`.deb`/`.AppImage`)** with SHA-256 checksums.
+- [x] Add optional signing/notarization env slots (`AZURE_SIGNING_*`, `APPLE_*`, `TAURI_SIGNING_PRIVATE_KEY`).
+- [x] Ship static bilingual TH/EN **Landing Page** (`site/index.html`, `site/styles.css`, `site/app.js`) with OS auto-detect, Precision Studio preview, unsigned-preview SmartScreen/Gatekeeper guide, and `winget` / Homebrew command tabs.
+- [x] Ship `packaging/v2/homebrew/tamra.rb`, `packaging/v2/winget/Tamra.Tamra.yaml`, and `packaging/v2/catalog.json` (migrated off `modelscope.cn`).
+- [ ] Activate code-signing certificates, live CDN hosting for `catalog.json`, and signed Tauri Auto-Updater feed endpoint.
+- [ ] Final hardware parity audit (`eval/questions.jsonl` + `eval/attribution.jsonl`) -> retire legacy Python `src/tamra/` into tag `v0.1-python-final` and promote `v2-rust-tauri` to `main` as `v2.0.0`.
 
 ---
 
@@ -76,22 +78,23 @@ Tamra 2.0 ships in 4 incremental, verifiable phases so existing Python tests and
 
 | Python Module (`src/tamra/`) | Rust Target | Status |
 |---|---|---|
-| `store/schema.py`, `db.py`, `repo.py`, `models.py` | `crates/tamra-store` | Phase 1a (this milestone) |
+| `store/schema.py`, `db.py`, `repo.py`, `models.py` | `crates/tamra-store` | Phase 1a complete |
 | `ingest/parsers.py` (DOCX/TXT/MD + Thai echo) | `crates/tamra-ingest` | Phase 1a (+ XLSX/CSV/PPTX added) |
-| `ingest/parsers.py` (PDFium) | `crates/tamra-ingest` (`PdfBackend`) | Phase 1b |
+| `ingest/parsers.py` (PDFium) | `crates/tamra-ingest` (`PdfBackend`) | Phase 1b (runtime dylib pending) |
 | `ingest/chunker.py` | `crates/tamra-ingest` | Phase 1a (single-pass) |
-| `ingest/indexer.py`, `watcher.py` | `crates/tamra-ingest` (`scanner`) + `tamra-core` | Phase 1a/1b (`rayon` parallel) |
+| `ingest/indexer.py`, `watcher.py` | `crates/tamra-ingest` (`scanner`) + `tamra-core` | Phase 1b (`rayon` parallel + `notify`) |
 | `retriever.py` | `crates/tamra-search` | Phase 1a |
 | `attribution.py` | `crates/tamra-search` | Phase 1a (+ number mismatch & Stage 2) |
 | `llm/base.py`, `anthropic_api.py`, `openai_compat.py` | `crates/tamra-llm` | Phase 1a (+ Gemini & presets) |
 | `llm/runtime.py`, `llama_server.py` | `crates/tamra-llm` | Phase 1b |
-| `models/catalog.py`, `hardware.py`, `manager.py` | `crates/tamra-llm` | Phase 1a (catalog/hw/memory) + 1b (download) |
-| `settings.py`, `core.py`, `server.py` | `crates/tamra-core` | Phase 1a (core + Axum bridge) |
-| `app.py`, `desktop.py` | `src-tauri` | Phase 1a (shell + single-instance + events) |
-| `embedder.py`, `reranker.py`, `ocr/` | `crates/tamra-ai` (future) | Phase 1b (`ort` CoreML/DirectML/CUDA) |
-| `viewer.py` | `crates/tamra-viewer` (future) | Phase 1b |
-| `export/` | `crates/tamra-export` (future) | Phase 3 (Typst cross-OS) |
-| `mcp_server.py`, `discovery.py`, `secrets.py` | `crates/tamra-core` + `src-tauri` | Phase 1a (routes) + 1b (stdio + keyring) |
+| `models/catalog.py`, `hardware.py`, `manager.py` | `crates/tamra-llm` | Phase 1a/1b + `packaging/v2/catalog.json` |
+| `settings.py`, `core.py`, `server.py` | `crates/tamra-core` | Phase 1–3 complete (+ static UI serve) |
+| `app.py`, `desktop.py` | `src-tauri` | Phase 1–3 complete (`frontendDist: ../ui-v2/dist`) |
+| `embedder.py`, `reranker.py`, `ocr/` | `crates/tamra-ai` | Phase 1b (`HashEmbedder` + `ort` loader) |
+| `viewer.py` | `crates/tamra-core` + `ui-v2` | Text preview complete; PDFium PNG overlay next |
+| `export/` | `crates/tamra-export` | Phase 3 complete (DOCX/MD/Typst/PDF 1.4 fallback) |
+| `mcp_server.py`, `discovery.py`, `secrets.py` | `crates/tamra-core` + `src-tauri` | Phase 1b complete (stdio + HTTP + keyring) |
+| `ui/` (legacy v1) | `ui-v2/` | Phase 2–3 complete (legacy `ui/` untouched) |
 
 ## Cutover Rule
 Python `src/tamra/`, `tests/`, and `pyproject.toml` remain untouched on `v2-rust-tauri` until every Phase 1–3 exit gate passes on real Windows x64 and macOS Apple Silicon hardware, and all `eval/questions.jsonl` + `eval/attribution.jsonl` benchmarks meet or exceed v0.1.2 baselines.

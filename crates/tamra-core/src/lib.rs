@@ -12,10 +12,10 @@ pub mod rag;
 pub mod secrets;
 pub mod settings;
 
-pub use core::{AddedFile, TamraCore, WorkspaceSummary, DEFAULT_EMBEDDING_MODEL_ID};
+pub use core::{AddedFile, FilePreview, TamraCore, WorkspaceSummary, DEFAULT_EMBEDDING_MODEL_ID};
 pub use error::{ErrorCode, ErrorPayload, TamraError};
 pub use events::CoreEvent;
-pub use http::{build_router, HttpState, CONTENT_SECURITY_POLICY};
+pub use http::{build_router, build_router_with_ui, HttpState, CONTENT_SECURITY_POLICY};
 pub use indexer::{FolderWatcher, IndexerService, ReindexReport};
 pub use mcp::{handle_mcp_request, run_stdio_mcp};
 pub use rag::{

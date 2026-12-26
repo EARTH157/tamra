@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use serde_json::json;
-use tamra_core::{build_router, run_stdio_mcp, HttpState, TamraCore};
+use tamra_core::{build_router_with_ui, run_stdio_mcp, HttpState, TamraCore};
 use uuid::Uuid;
 
 #[derive(Parser)]
@@ -33,6 +33,9 @@ enum Commands {
         token: String,
         #[arg(long)]
         mcp_token: Option<String>,
+        /// Optional built UI directory (e.g. `ui-v2/dist`) served on `/`.
+        #[arg(long)]
+        ui_dir: Option<PathBuf>,
     },
     /// Run the read-only stdio JSON-RPC MCP server (`list_projects`, `search`).
     Mcp,
@@ -112,6 +115,7 @@ async fn main() {
             port,
             token,
             mcp_token,
+            ui_dir,
         } => {
             let core = match TamraCore::open(&data_dir) {
                 Ok(c) => Arc::new(c),
@@ -125,11 +129,14 @@ async fn main() {
             } else {
                 token
             };
-            let app = build_router(HttpState {
-                core,
-                ui_token,
-                mcp_token,
-            });
+            let app = build_router_with_ui(
+                HttpState {
+                    core,
+                    ui_token,
+                    mcp_token,
+                },
+                ui_dir,
+            );
             let addr = SocketAddr::from(([127, 0, 0, 1], port));
             tracing::info!(%addr, "tamra-server listening");
             let listener = match tokio::net::TcpListener::bind(addr).await {

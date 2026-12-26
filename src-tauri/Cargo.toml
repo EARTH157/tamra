@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 tamra-core.workspace = true
+tamra-export.workspace = true
 tamra-llm.workspace = true
 tamra-store.workspace = true
 tauri = { version = "2", features = [] }

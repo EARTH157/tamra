@@ -48,6 +48,19 @@ pub struct AddedFile {
     pub size: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilePreview {
+    pub file_id: i64,
+    pub collection_id: i64,
+    pub rel_path: String,
+    pub file_kind: String,
+    pub size: i64,
+    pub status: String,
+    pub page_count: Option<i64>,
+    pub content: String,
+    pub truncated: bool,
+}
+
 pub struct TamraCore {
     pub data_dir: PathBuf,
     pub store: Arc<Store>,
@@ -351,6 +364,147 @@ impl TamraCore {
             .ok_or_else(|| TamraError::new(ErrorCode::FileNameNotAllowed))?;
         let bytes = std::fs::read(source_path)?;
         self.add_file_bytes(collection_id, name, &bytes)
+    }
+
+    /// Create and immediately index a realistic bilingual Thai/English sample legal workspace
+    /// so first-time users can experience Tamra's cited Q&A, Check Draft, and Compare in 1 click.
+    pub fn create_sample_workspace(&self) -> Result<(Collection, ReindexReport), TamraError> {
+        let existing_names: Vec<String> = self
+            .store
+            .list_collections()?
+            .into_iter()
+            .map(|c| c.name.to_lowercase())
+            .collect();
+        let base_name = "สัญญาเช่าและข้อกฎหมาย (Sample)";
+        let mut name = base_name.to_string();
+        let mut n = 2usize;
+        while existing_names.contains(&name.to_lowercase()) {
+            name = format!("{base_name} #{n}");
+            n += 1;
+        }
+        let col = self.create_workspace(&name, WorkspaceMode::Managed, None)?;
+
+        let lease_md = "\
+# สัญญาเช่าอาคารพาณิชย์ (Commercial Lease Agreement — Draft v4)
+
+## ข้อ 8. อัตราค่าเช่าและค่าปรับกรณีผิดนัดชำระ
+ผู้เช่าตกลงชำระค่าเช่าเดือนละ 18,500 บาท ภายในวันที่ 5 ของทุกเดือน หรือไม่เกิน 30 วันนับแต่วันที่ได้รับใบแจ้งหนี้เป็นลายลักษณ์อักษร
+กรณีผู้เช่าผิดนัดชำระค่าเช่า ผู้เช่าตกลงเสียค่าปรับรายวันในอัตราร้อยละ 0.5 ของยอดเงินที่ค้างชำระ ทั้งนี้ศาลอาจใช้ดุลพินิจลดค่าปรับได้หากเห็นว่าสูงเกินส่วนตามประมวลกฎหมายแพ่งและพาณิชย์ มาตรา 383
+
+## ข้อ 12. การบอกเลิกสัญญาและการริบเงินประกัน
+ในกรณีที่ผู้เช่าผิดนัดชำระค่าเช่าเกินกว่า 15 วันนับแต่วันครบกำหนด หรือฝ่าฝืนเงื่อนไขสำคัญ ผู้ให้เช่ามีสิทธิบอกเลิกสัญญาได้ทันทีโดยไม่ต้องบอกกล่าวล่วงหน้า (เว้นแต่กรณีบอกเลิกสัญญาโดยความสมัครใจ ต้องแจ้งล่วงหน้า 30 วัน)
+เมื่อสัญญาเลิกกันเพราะความผิดของผู้เช่า ผู้ให้เช่ามีสิทธิริบเงินประกันจำนวน 37,000 บาท และเรียกร้องค่าเสียหายที่ค้างชำระตามมาตรา 537
+";
+
+        let addendum_md = "\
+# บันทึกแนบท้ายแก้ไขเพิ่มเติม (Addendum — Termination Rules)
+
+## ข้อ 2. ระยะเวลาบอกกล่าวล่วงหน้า (ฉบับแก้ไข)
+สำหรับสัญญาเช่าฉบับหลักให้แก้ไขระยะเวลาการบอกกล่าวล่วงหน้ากรณีผู้เช่าขอเลิกสัญญาก่อนครบกำหนดจาก 30 วัน เป็น **60 วัน** เป็นลายลักษณ์อักษร
+
+## ข้อ 3. เงื่อนไขการชำระค่าปรับ
+ให้จำกัดยอดรวมค่าปรับล่าช้าสูงสุดไม่เกินร้อยละ 10 ของค่าเช่าประจำปี (22,200 บาท) และหากชำระภายใน 45 วันนับจากวันผิดนัดครั้งแรก ให้ยกเว้นค่าปรับครึ่งหนึ่ง
+";
+
+        let schedule_csv = "\
+Item,AmountTHB,DueOrLimitDays,Reference\n\
+MonthlyRent,18500,30,Clause 8\n\
+SecurityDeposit,37000,0,Clause 12\n\
+LateFeePercentPerDay,0.5,1,Clause 8\n\
+VoluntaryTerminationNotice_MainContract,0,30,Clause 12\n\
+VoluntaryTerminationNotice_Addendum,0,60,Addendum 2\n\
+MaxAnnualPenaltyCap,22200,365,Addendum 3\n";
+
+        self.add_file_bytes(col.id, "lease_agreement_v4.md", lease_md.as_bytes())?;
+        self.add_file_bytes(col.id, "addendum_termination_rules.md", addendum_md.as_bytes())?;
+        self.add_file_bytes(col.id, "financial_obligations_schedule.csv", schedule_csv.as_bytes())?;
+
+        let report = self.reindex_workspace(col.id)?;
+        Ok((col, report))
+    }
+
+    /// Return parsed text preview for any file in a workspace so the Right Live Source Inspector
+    /// can display Document Library items directly on click.
+    pub fn read_workspace_file_preview(
+        &self,
+        collection_id: i64,
+        file_id: i64,
+    ) -> Result<FilePreview, TamraError> {
+        let col = self
+            .store
+            .get_collection(collection_id)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        let file = self
+            .store
+            .get_file(file_id)?
+            .ok_or_else(|| TamraError::new(ErrorCode::WorkspaceNotFound))?;
+        if file.collection_id != collection_id {
+            return Err(TamraError::new(ErrorCode::WorkspaceNotFound));
+        }
+
+        let abs_path = PathBuf::from(&col.folder_path).join(&file.rel_path);
+        let raw_text = match tamra_ingest::parse_file(&abs_path) {
+            Ok(doc) => doc
+                .units
+                .into_iter()
+                .map(|u| u.text)
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+            Err(_) => std::fs::read_to_string(&abs_path).unwrap_or_default(),
+        };
+
+        const MAX_PREVIEW_CHARS: usize = 64_000;
+        let truncated = raw_text.chars().count() > MAX_PREVIEW_CHARS;
+        let content = if truncated {
+            raw_text.chars().take(MAX_PREVIEW_CHARS).collect()
+        } else {
+            raw_text
+        };
+        Ok(FilePreview {
+            file_id: file.id,
+            collection_id,
+            rel_path: file.rel_path,
+            file_kind: file.file_kind,
+            size: file.size,
+            status: file.status,
+            page_count: file.page_count,
+            content,
+            truncated,
+        })
+    }
+
+    /// Privacy-safe diagnostics snapshot (zero document contents, zero API keys).
+    pub fn diagnostics_bundle(&self) -> Result<serde_json::Value, TamraError> {
+        let caps = self.store.capabilities()?;
+        let settings = self.settings()?;
+        let workspaces = self.list_workspaces()?;
+        let chats = self.store.list_chats()?;
+        let highlights = self.store.list_highlights()?;
+        let key_configured = self
+            .secrets
+            .has(&settings.api_preset)
+            .unwrap_or(false);
+        Ok(json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "engine": "rust-core",
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "embedder": self.embedder.model_id(),
+            "capabilities": caps,
+            "workspace_count": workspaces.len(),
+            "file_count": workspaces.iter().map(|w| w.counts.values().sum::<i64>()).sum::<i64>(),
+            "chat_count": chats.len(),
+            "highlight_count": highlights.len(),
+            "settings_summary": {
+                "mode": settings.mode,
+                "api_preset": settings.api_preset,
+                "api_model": settings.api_model,
+                "api_key_configured": key_configured,
+                "theme": settings.theme,
+                "language": settings.language,
+                "mcp_enabled": settings.mcp_enabled,
+            }
+        }))
     }
 
     fn validate_linked_folder(&self, candidate: &Path) -> Result<(), TamraError> {
